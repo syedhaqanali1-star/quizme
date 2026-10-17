@@ -1,0 +1,1178 @@
+Build me a complete, polished, production-quality web application called Quizme.
+
+Quizme is an AI-powered learning and quiz platform that combines the useful parts of Quizlet-style studying with interactive classroom games similar in concept to Blooket/Kahoot.
+
+I will provide you with:
+
+1. The REAL Quizme logo.
+2. A design/reference image showing the visual style I want.
+3. My NVIDIA API key through an environment variable.
+
+IMPORTANT:
+
+- Use the exact logo I provide.
+- Do NOT recreate, redraw, redesign, or replace my logo.
+- Do NOT invent another application name.
+- The application name is Quizme.
+- Do not hard-code API keys.
+- Keep the NVIDIA API key in environment variables.
+- Do NOT use Firebase in V1.
+- V1 must work without Firebase.
+- Store appropriate application data locally in the browser.
+- Build the architecture so Firebase can be added later without rebuilding the application from scratch.
+- The final project must be complete and ZIP-ready so I can extract it, install dependencies, add my environment variables, and deploy it.
+
+==================================================
+
+1. PRODUCT
+   ==================================================
+
+Build Quizme as an AI-powered study platform.
+
+Users should be able to:
+
+- Create study sets
+- Upload pictures of vocabulary/notes
+- Upload documents
+- Paste text
+- Let AI extract words and information
+- Automatically create flashcards
+- Generate quizzes
+- Practice vocabulary
+- Study with flashcards
+- Play multiple-choice games
+- Host live games
+- Generate a numeric game PIN
+- Let students join with the PIN
+- See a live lobby
+- Play together
+- See scores and leaderboards
+- Save their study material locally
+- Edit AI-generated content
+- Share/join games
+
+The platform should feel like a real educational product, not a basic demo.
+
+Do not copy Quizlet, Blooket, or Kahoot's exact UI or copyrighted game designs.
+
+Create an original Quizme experience.
+
+==================================================
+2. CREATE A STUDY SET
+
+Give users a simple way to create a study set.
+
+Example screen:
+
+CREATE A STUDY SET
+
+[Title]
+
+[Paste your words, notes, questions, or material here]
+
+OR
+
+[Upload Image]
+
+[Upload PDF]
+
+[Upload Document]
+
+Then:
+
+[Create with AI]
+
+The user should also be able to manually create cards without AI.
+
+==================================================
+3. IMAGE → STUDY SET
+
+This is one of the most important features.
+
+A user can take/upload a picture of:
+
+- Vocabulary
+- Worksheets
+- School notes
+- Textbook pages
+- Printed lists
+- Handwritten notes
+- Questions
+- Definitions
+
+Quizme should use AI vision/OCR capabilities to understand the image.
+
+Example image:
+
+Spanish Vocabulary
+
+abrir — to open
+cerrar — to close
+correr — to run
+comer — to eat
+
+Quizme should automatically extract:
+
+Term: abrir
+Definition: to open
+
+Term: cerrar
+Definition: to close
+
+etc.
+
+Do not require the user to manually type everything.
+
+Show a processing/loading state while the AI analyzes the image.
+
+==================================================
+4. FILE UPLOADS
+
+Support useful file types where practical:
+
+- JPG
+- JPEG
+- PNG
+- WEBP
+- PDF
+- TXT
+- DOCX
+
+If the file contains text, extract it.
+
+If it contains useful educational information, send the relevant content to the AI.
+
+Do not unnecessarily send huge files to the AI.
+
+Add reasonable file-size limits.
+
+Validate uploaded files.
+
+Show useful errors when an upload fails.
+
+==================================================
+5. AI STUDY SET GENERATION
+
+The AI should be able to turn raw information into structured study material.
+
+Generate:
+
+- Terms
+- Definitions
+- Translations
+- Example sentences
+- Questions
+- Answers
+- Vocabulary
+- Multiple-choice questions
+- True/false questions
+- Written questions
+
+The user should be able to tell the AI what they want.
+
+Examples:
+
+"Make flashcards from this."
+
+"Make a quiz."
+
+"Give me 20 questions."
+
+"Make this harder."
+
+"Make this easier."
+
+"Mix up the words."
+
+"Make practice questions."
+
+"Quiz me on the words I keep getting wrong."
+
+Use structured JSON whenever possible.
+
+Validate AI output before displaying it.
+
+If the AI returns invalid structured data, safely retry or repair it.
+
+==================================================
+6. AI-GENERATED FLASHCARDS
+
+Every study set should be usable as flashcards.
+
+Each card can contain:
+
+- Term
+- Definition
+- Translation
+- Example
+- Optional image
+
+Flashcard controls:
+
+- Flip
+- Next
+- Previous
+- Shuffle
+- Restart
+- Mark known
+- Mark difficult
+- Favorite
+- Progress
+
+On mobile, the flashcard experience should feel natural with touch interaction.
+
+==================================================
+7. AI STUDY ASSISTANT
+
+Add an AI assistant connected to the current study material.
+
+Users can ask:
+
+"Explain this."
+
+"Give me another example."
+
+"Why is this answer correct?"
+
+"Quiz me."
+
+"Only ask me the ones I got wrong."
+
+"Give me a harder version."
+
+"Make a memory trick."
+
+The assistant should understand the current study set.
+
+==================================================
+8. QUIZ GENERATOR
+
+Users should be able to turn any study set into a quiz.
+
+Example:
+
+STUDY SET:
+Spanish Vocabulary
+
+[START QUIZ]
+
+Quizme generates questions from the study set.
+
+Support:
+
+- Multiple choice
+- True/false
+- Written answer
+- Matching
+
+Allow customization:
+
+- Number of questions
+- Difficulty
+- Question type
+- Randomization
+
+==================================================
+9. FOUR-CHOICE MULTIPLE CHOICE
+
+This is VERY important.
+
+For multiple-choice questions, normally provide exactly 4 answer choices.
+
+Example:
+
+What does "abrir" mean?
+
+A. To open ✅
+B. To close
+C. To run
+D. To eat
+
+The correct answer should come from the actual study material.
+
+The other three answers should be intelligently generated.
+
+Do NOT simply choose completely unrelated random answers.
+
+The AI should create plausible distractors.
+
+==================================================
+10. SMART WRONG ANSWERS / DISTRACTORS
+
+Make the wrong answers useful for learning.
+
+Depending on the material, the AI can generate distractors such as:
+
+- Similar definitions
+- Related vocabulary
+- Common mistakes
+- Confusing terms from the same study set
+- Similar spellings
+- Common misspellings
+- Reversed concepts
+- Plausible but incorrect answers
+
+For vocabulary spelling questions, the AI can intentionally generate realistic misspellings.
+
+Example:
+
+Correct:
+
+beautiful
+
+Possible choices:
+
+A. beautiful
+B. beautifull
+C. beatiful
+D. beautifal
+
+Only one should be correct.
+
+The AI must ensure that the correct answer is not accidentally duplicated.
+
+Do not make every wrong answer a misspelling.
+
+Mix distractor strategies intelligently depending on the question.
+
+For example:
+
+- 1 similar concept
+- 1 common mistake
+- 1 plausible alternative
+- 1 correct answer
+
+The order of answers should be randomized.
+
+Do not always put the correct answer in A.
+
+==================================================
+11. AI QUESTION GENERATION SETTINGS
+
+Allow the user to tell Quizme how questions should be generated.
+
+Examples:
+
+"Make the questions easy."
+
+"Make them hard."
+
+"Use similar misspellings."
+
+"Use confusing answers."
+
+"Mix everything up."
+
+"Only use words from my list."
+
+"Make the wrong answers realistic."
+
+"Don't make the wrong answers too obvious."
+
+The AI should interpret these instructions.
+
+==================================================
+12. STUDY MODES
+
+Create:
+
+FLASHCARDS
+
+Traditional study cards.
+
+LEARN
+
+Focus more heavily on material the student gets wrong.
+
+QUIZ
+
+Multiple-choice and other question types.
+
+MATCH
+
+Match terms with definitions.
+
+WRITTEN
+
+Type answers.
+
+TRUE/FALSE
+
+Quick practice.
+
+AI PRACTICE
+
+AI generates additional practice based on performance.
+
+==================================================
+13. LIVE GAME HOSTING
+
+Quizme must have a live game system.
+
+The concept should be:
+
+HOST → CREATE GAME → PIN → STUDENTS JOIN → LOBBY → START → PLAY → SCORES
+
+A teacher, parent, student, or any host should be able to create a live game from a study set.
+
+Button:
+
+HOST LIVE GAME
+
+==================================================
+14. GAME CREATION
+
+When hosting:
+
+Select a study set.
+
+Then choose:
+
+- Game mode
+- Number of questions
+- Difficulty
+- Time per question
+- Question types
+- Randomization
+- Scoring options
+
+Then:
+
+CREATE GAME
+
+Generate a short numeric PIN.
+
+Example:
+
+482913
+
+Display it prominently.
+
+GAME PIN
+
+482913
+
+Also show a join address using the current Quizme website URL.
+
+==================================================
+15. STUDENT JOIN
+
+Create a prominent:
+
+JOIN GAME
+
+option.
+
+Student enters:
+
+GAME PIN
+
+482913
+
+Then:
+
+NICKNAME
+
+Haqan
+
+Then:
+
+JOIN
+
+The student enters the lobby.
+
+Show:
+
+YOU'RE IN!
+
+Waiting for the host to start...
+
+==================================================
+16. LIVE LOBBY
+
+The host should see the players joining in real time.
+
+Example:
+
+GAME PIN
+482913
+
+PLAYERS
+
+Alex
+Sarah
+Ahmed
+John
+Maya
+
+The player list should update as people join.
+
+Host has:
+
+START GAME
+
+Students cannot start the game.
+
+==================================================
+17. LIVE GAMEPLAY
+
+When the host starts:
+
+All connected players should enter the game.
+
+Questions should be synchronized as closely as practical.
+
+Everyone gets the same question.
+
+Example:
+
+What does "correr" mean?
+
+A. To eat
+B. To run
+C. To open
+D. To close
+
+Players select an answer.
+
+The server/game host logic determines:
+
+- Correct/incorrect
+- Points
+- Question progress
+- Time
+- Player status
+
+After the question:
+
+Show feedback.
+
+Then move to the next question.
+
+==================================================
+18. LIVE SCORING
+
+Use a scoring system that rewards correct answers.
+
+Optionally reward faster correct answers with bonus points.
+
+Do NOT reward incorrect answers.
+
+Show a leaderboard.
+
+Example:
+
+1. Alex — 1,250
+2. Sarah — 1,100
+3. Ahmed — 950
+4. Maya — 800
+
+The leaderboard should update during the game.
+
+==================================================
+19. GAME RESULTS
+
+At the end:
+
+GAME OVER
+
+Show:
+
+1st Place
+2nd Place
+3rd Place
+
+Also show the player's own:
+
+- Score
+- Correct answers
+- Incorrect answers
+- Accuracy
+- Average response time if available
+
+Give the player the option to:
+
+- Play again
+- Study missed questions
+- Review the study set
+
+==================================================
+20. REAL-TIME V1 ARCHITECTURE
+
+IMPORTANT:
+
+Do NOT use Firebase in V1.
+
+The application must work without Firebase.
+
+Because browser localStorage/IndexedDB cannot by itself synchronize separate users over the internet, implement the live game system using an appropriate lightweight real-time server architecture.
+
+Use a simple backend/server for temporary live-room state.
+
+The live room state should include things such as:
+
+- Room PIN
+- Host
+- Players
+- Nicknames
+- Current question
+- Question number
+- Answers
+- Scores
+- Game status
+
+Use WebSockets or another appropriate real-time technology.
+
+Live rooms do NOT need permanent storage.
+
+A room can disappear after the game ends or after a period of inactivity.
+
+Keep this architecture modular so Firebase or another backend can replace it later.
+
+==================================================
+21. LOCAL BROWSER STORAGE
+
+For V1, use browser storage instead of Firebase.
+
+Use IndexedDB where appropriate for larger structured data and localStorage for small settings/preferences.
+
+Save:
+
+- Study sets
+- Flashcards
+- Quiz history
+- Progress
+- Favorites
+- Settings
+- Recently opened sets
+
+The user should be able to refresh the page without losing their study sets.
+
+Do not require an account for basic V1 functionality.
+
+==================================================
+22. FUTURE FIREBASE SUPPORT
+
+Do not implement Firebase now.
+
+However, organize the application so Firebase can be added later.
+
+Create clean service/data layers rather than scattering storage code throughout components.
+
+For example:
+
+storageService
+studySetService
+gameService
+aiService
+
+The storage implementation should be replaceable later.
+
+==================================================
+23. NVIDIA AI
+
+Use my NVIDIA API key through an environment variable.
+
+Never expose the NVIDIA API key in frontend code.
+
+If necessary, create a backend/API route that communicates with NVIDIA securely.
+
+Use a configurable NVIDIA model.
+
+For example:
+
+NVIDIA_API_KEY=
+NVIDIA_MODEL=
+
+Do not put my real key into the source code.
+
+Create:
+
+.env.example
+
+with placeholders.
+
+==================================================
+24. AI PROVIDER ARCHITECTURE
+
+Keep the AI service modular.
+
+Do not tightly couple the entire application to one model.
+
+Create an AI service layer that handles:
+
+- Text generation
+- Structured generation
+- Image understanding
+- Question generation
+- Distractor generation
+- Study assistance
+
+This will make it easier to add other AI providers later.
+
+==================================================
+25. AI IMAGE UNDERSTANDING
+
+When a user uploads a picture containing educational content, automatically determine what useful information can be extracted.
+
+For example:
+
+Photo of Spanish vocabulary list
+
+→ Extract vocabulary
+
+→ Identify terms and definitions
+
+→ Create structured cards
+
+→ Let user review/edit
+
+→ Save study set
+
+Do not automatically save bad AI results.
+
+Always give the user a review screen.
+
+==================================================
+26. AI REVIEW SCREEN
+
+After generation:
+
+Show:
+
+AI CREATED 24 CARDS
+
+Then show every generated card.
+
+The user can:
+
+- Edit
+- Delete
+- Add
+- Regenerate
+- Approve
+
+Example:
+
+Term:
+abrir
+
+Definition:
+to open
+
+[Edit] [Regenerate] [Delete]
+
+Then:
+
+ADD CARD
+
+SAVE STUDY SET
+
+This is important because AI can make mistakes.
+
+==================================================
+27. STUDY SET EDITOR
+
+Users should be able to edit existing study sets.
+
+Features:
+
+- Add card
+- Edit card
+- Delete card
+- Duplicate card
+- Reorder cards
+- Add image
+- Add example
+- Change title
+- Change description
+
+Autosave locally where practical.
+
+==================================================
+28. DASHBOARD
+
+Create a clean Quizme dashboard.
+
+Include:
+
+- Create Study Set
+- Join Game
+- Host Game
+- Continue Studying
+- My Study Sets
+- Recent Activity
+- Favorites
+- Progress
+- AI Study Assistant
+
+The dashboard should be easy to understand immediately.
+
+==================================================
+29. SEARCH
+
+Create search for locally saved study sets.
+
+Prepare the architecture for public study-set search later.
+
+Do not pretend that V1 has a global public database if it does not.
+
+==================================================
+30. RESPONSIVE DESIGN
+
+The application must work extremely well on:
+
+- Android phones
+- iPhones
+- Tablets
+- Laptops
+- Desktop computers
+
+Mobile is NOT just a scaled-down desktop.
+
+Design mobile layouts intentionally.
+
+Buttons must be easy to tap.
+
+Flashcards should work well with touch.
+
+Live game screens should be easy to use on phones.
+
+==================================================
+31. VISUAL DESIGN
+
+I will provide a design/reference image.
+
+Use it as the primary visual direction.
+
+Match its:
+
+- General layout
+- Spacing
+- Typography
+- Card style
+- Navigation style
+- Visual hierarchy
+- Overall atmosphere
+
+But create an original Quizme interface.
+
+Do not copy another company's UI exactly.
+
+Use my provided Quizme logo exactly.
+
+The finished product should look like a legitimate modern educational startup.
+
+Avoid:
+
+- Excessive animations
+- Unnecessary gradients
+- Huge text
+- Clutter
+- Random decorative elements
+
+Use animations where they improve the experience.
+
+==================================================
+32. GAME UI
+
+The live game should feel exciting.
+
+For example:
+
+Question
+
+Progress
+1 / 15
+
+Time remaining
+
+Answers
+
+A
+B
+C
+D
+
+After answering:
+
+Correct!
+
+or
+
+Incorrect
+
+Then continue.
+
+Use subtle animations for:
+
+- Correct answers
+- Wrong answers
+- Score changes
+- Leaderboards
+- Question transitions
+
+Do not make animations interfere with gameplay.
+
+==================================================
+33. ACCESSIBILITY
+
+Support:
+
+- Keyboard navigation
+- Clear focus states
+- Readable text
+- Good contrast
+- Accessible buttons
+- Screen-reader-friendly labels where practical
+
+Do not rely solely on color to communicate correct/incorrect.
+
+==================================================
+34. SECURITY
+
+Secure the application appropriately.
+
+Do not expose:
+
+- NVIDIA API keys
+- Server secrets
+
+Validate:
+
+- File types
+- File sizes
+- User input
+- AI output
+
+Sanitize user-generated content.
+
+Protect API endpoints from obvious abuse.
+
+Add reasonable rate limiting where practical.
+
+==================================================
+35. ERROR HANDLING
+
+Handle:
+
+- Failed AI requests
+- Invalid NVIDIA API key
+- Network problems
+- Failed image processing
+- Unsupported files
+- Empty study sets
+- Invalid AI output
+- Failed game connection
+- Expired game PIN
+- Full/closed game room
+- Player disconnects
+- Host disconnects
+
+Never show a blank broken page.
+
+Give users useful error messages.
+
+==================================================
+36. HOST DISCONNECT
+
+Handle host disconnection gracefully.
+
+If the host disconnects:
+
+- Notify players.
+- Close the room or provide an appropriate host-transfer mechanism.
+- Do not leave everyone permanently stuck.
+
+Choose the simplest reliable implementation for V1.
+
+==================================================
+37. PLAYER DISCONNECT
+
+If a student loses connection:
+
+- Keep their state temporarily.
+- Attempt reconnection.
+- Restore them to the current game if possible.
+- If they cannot reconnect, remove them after a reasonable timeout.
+
+==================================================
+38. GAME PIN SYSTEM
+
+Generate unique numeric PINs.
+
+Avoid creating duplicate active rooms.
+
+PINs should expire after the room is closed/inactive.
+
+Students should receive clear errors for:
+
+- Invalid PIN
+- Expired PIN
+- Game already started
+- Game full
+- Room closed
+
+==================================================
+39. PROJECT STRUCTURE
+
+Use a clean professional project structure.
+
+Separate:
+
+- Components
+- Pages
+- Hooks
+- Services
+- AI
+- Storage
+- Game logic
+- WebSocket logic
+- Utilities
+- Types
+- Styles
+
+Do not put the entire application into one giant component.
+
+Keep code maintainable.
+
+==================================================
+40. TECHNOLOGY
+
+Choose a modern, reliable web stack.
+
+A React-based application is preferred.
+
+Use a modern build system such as Vite or another appropriate production-ready setup.
+
+Use TypeScript if practical.
+
+For styling, use a clean maintainable system.
+
+For icons, use a consistent icon library rather than random emoji throughout the UI.
+
+For live games, use WebSockets or another appropriate real-time technology.
+
+For local storage, use IndexedDB where appropriate.
+
+==================================================
+41. DEPLOYMENT
+
+The project should be easy to deploy.
+
+Include:
+
+- package.json
+- configuration files
+- .env.example
+- README.md
+- deployment instructions
+- development instructions
+- production instructions
+
+Make it clear which environment variables are required.
+
+==================================================
+42. README
+
+Create a detailed README explaining:
+
+1. How to install dependencies.
+2. How to configure NVIDIA.
+3. How to create the .env file.
+4. How to run locally.
+5. How to build for production.
+6. How the live game server works.
+7. How local browser storage works.
+8. How to deploy the frontend.
+9. How to deploy the real-time backend.
+10. How Firebase could be added later.
+
+==================================================
+43. DO NOT MAKE A FAKE DEMO
+
+This is extremely important.
+
+Do not create fake buttons that don't work.
+
+Do not create fake AI responses.
+
+Do not create fake multiplayer players.
+
+Do not create a fake PIN that doesn't actually connect users.
+
+Implement the actual functionality.
+
+If a feature absolutely cannot be implemented in V1, clearly document it instead of pretending it works.
+
+==================================================
+44. FINAL QUALITY CHECK
+
+Before finishing, test the complete application.
+
+Check:
+
+- App loads
+- Logo works
+- Navigation works
+- Study set creation works
+- Manual cards work
+- Image upload works
+- AI generation works
+- Flashcards work
+- Quiz generation works
+- Four-answer multiple choice works
+- Distractors work
+- Misspelling generation works
+- Study progress works
+- Local storage works
+- Refresh does not delete saved sets
+- Host can create a game
+- Host receives a PIN
+- Student can enter PIN
+- Student can enter nickname
+- Student joins lobby
+- Host sees student
+- Host starts game
+- Players receive questions
+- Players submit answers
+- Scores update
+- Leaderboard works
+- Game ends correctly
+- Results display
+- Errors are handled
+- Mobile layout works
+- Desktop layout works
+
+Fix obvious bugs before delivering the project.
+
+==================================================
+45. FINAL DELIVERABLE
+
+I want the COMPLETE project.
+
+Do not only give me snippets.
+
+Do not only give me a tutorial.
+
+Do not only give me the frontend.
+
+Build the complete application.
+
+When finished, organize everything into a clean project directory and provide it as a ZIP-ready project.
+
+I should be able to:
+
+1. Download/extract the project.
+2. Open it in VS Code.
+3. Run npm install.
+4. Create my .env file.
+5. Add my NVIDIA API key.
+6. Start the application.
+7. Use Quizme.
+
+Use my provided logo and reference design throughout the application.
+
+The final product name is:
+
+QUIZME

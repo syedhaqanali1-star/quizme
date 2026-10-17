@@ -23,7 +23,11 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["LiveRoom", "WelcomeEmailState"]
+      "new_sqlite_classes": ["LiveRoom"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["WelcomeEmailState"]
     }
   ],
   "assets": {

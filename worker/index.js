@@ -115,7 +115,7 @@ async function firebaseCustomToken(env, email) {
   const uid = "qm_" + [...digest.slice(0, 18)].map(b => b.toString(16).padStart(2, "0")).join("");
   const payload = base64Url(JSON.stringify({ iss: account.client_email, sub: account.client_email, aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit", iat: now, exp: now + 3600, uid, claims: { email: email.toLowerCase(), email_verified: true } }));
   const unsigned = header + "." + payload;
-  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
   const binary = Uint8Array.from(atob(pem), ch => ch.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", binary, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
@@ -137,7 +137,7 @@ async function handleApi(request, env) {
     if (!env.EMAIL_OTP.get) return errorResponse(request, env, "Email verification is not configured. Deploy the EMAIL_OTP Durable Object binding first.", 503);
     let body; try { body = await request.json(); } catch { return errorResponse(request, env, "Enter a valid email address.", 400); }
     const email = String(body.email || "").trim().toLowerCase();
-    if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return errorResponse(request, env, "Enter a valid email address.", 400);
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorResponse(request, env, "Enter a valid email address.", 400);
     if (!env.RESEND_API_KEY) return errorResponse(request, env, "Email delivery is not configured. Add RESEND_API_KEY to Cloudflare Worker secrets.", 503);
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return errorResponse(request, env, "Email sign-in is not fully configured yet. Add FIREBASE_SERVICE_ACCOUNT_JSON as a Cloudflare Worker secret.", 503);
     const id = env.EMAIL_OTP.idFromName(email);
@@ -148,8 +148,8 @@ async function handleApi(request, env) {
   if (url.pathname === "/api/auth/email/verify" && request.method === "POST") {
     let body; try { body = await request.json(); } catch { return errorResponse(request, env, "Enter the code from your email.", 400); }
     const email = String(body.email || "").trim().toLowerCase();
-    const code = String(body.code || "").replace(/\\D/g, "");
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !/^\\d{6}$/.test(code)) return errorResponse(request, env, "Enter the email address and six-digit code.", 400);
+    const code = String(body.code || "").replace(/\D/g, "");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\\d{6}$/.test(code)) return errorResponse(request, env, "Enter the email address and six-digit code.", 400);
     const id = env.EMAIL_OTP.idFromName(email);
     const response = await env.EMAIL_OTP.get(id).fetch("https://otp.internal/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "verify", email, code }) });
     const result = await response.json().catch(() => ({}));

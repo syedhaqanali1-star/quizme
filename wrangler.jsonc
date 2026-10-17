@@ -16,16 +16,14 @@
   },
   "durable_objects": {
     "bindings": [
-      {
-        "name": "LIVE_ROOMS",
-        "class_name": "LiveRoom"
-      }
+      { "name": "LIVE_ROOMS", "class_name": "LiveRoom" },
+      { "name": "WELCOME_EMAILS", "class_name": "WelcomeEmailState" }
     ]
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["LiveRoom"]
+      "new_sqlite_classes": ["LiveRoom", "WelcomeEmailState"]
     }
   ],
   "assets": {

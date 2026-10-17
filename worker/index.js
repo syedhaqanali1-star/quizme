@@ -62,8 +62,14 @@ async function callNvidia(env, messages, useJson = true) {
     body: JSON.stringify({
       model: env.NVIDIA_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b",
       messages,
-      temperature: 0.35,
-      max_tokens: 4000,
+      // Nemotron 3.5 Super VL defaults to reasoning mode. Disable it for
+      // Quizme's direct tutor/card-generation responses so the token budget
+      // is spent on the visible answer rather than internal reasoning.
+      chat_template_kwargs: { enable_thinking: false },
+      temperature: 1,
+      top_p: 0.95,
+      max_tokens: 4096,
+      stream: false,
       ...(useJson ? { response_format: { type: "json_object" } } : {}),
     }),
   });

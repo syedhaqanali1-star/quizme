@@ -18,6 +18,7 @@ import {
   setDoc,
   deleteDoc,
   serverTimestamp,
+  type DocumentData,
 } from "firebase/firestore";
 
 const firebaseConfig = {
@@ -93,4 +94,68 @@ export async function saveCloudSet(
 
 export async function deleteCloudSet(uid: string, setId: string) {
   await deleteDoc(doc(db, "users", uid, "studySets", setId));
+}
+
+
+export type LearningSpace = {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type LearningMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: number;
+};
+
+function learningSpacesFor(uid: string) {
+  if (!uid) throw new Error("Sign in before accessing your learning spaces.");
+  return collection(db, "users", uid, "learningSpaces");
+}
+
+function learningMessagesFor(uid: string, spaceId: string) {
+  if (!uid || !spaceId) throw new Error("Choose a learning space first.");
+  return collection(db, "users", uid, "learningSpaces", spaceId, "messages");
+}
+
+export async function loadLearningSpaces(uid: string): Promise<LearningSpace[]> {
+  const snapshot = await getDocs(learningSpacesFor(uid));
+  return snapshot.docs.map((item) => ({ ...(item.data() as DocumentData), id: item.id } as LearningSpace))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function createLearningSpace(uid: string, title: string): Promise<LearningSpace> {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const space: LearningSpace = { id, title: title.trim().slice(0, 80), createdAt: now, updatedAt: now };
+  await setDoc(doc(db, "users", uid, "learningSpaces", id), { ...space, serverUpdatedAt: serverTimestamp() });
+  return space;
+}
+
+export async function saveLearningSpace(uid: string, space: LearningSpace): Promise<void> {
+  await setDoc(doc(db, "users", uid, "learningSpaces", space.id), {
+    ...space, updatedAt: Date.now(), serverUpdatedAt: serverTimestamp()
+  }, { merge: true });
+}
+
+export async function loadLearningMessages(uid: string, spaceId: string): Promise<LearningMessage[]> {
+  const snapshot = await getDocs(learningMessagesFor(uid, spaceId));
+  return snapshot.docs.map((item) => ({ ...(item.data() as DocumentData), id: item.id } as LearningMessage))
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function saveLearningMessage(uid: string, spaceId: string, message: LearningMessage): Promise<void> {
+  await setDoc(doc(db, "users", uid, "learningSpaces", spaceId, "messages", message.id), {
+    ...message, serverUpdatedAt: serverTimestamp()
+  });
+  await setDoc(doc(db, "users", uid, "learningSpaces", spaceId), {
+    updatedAt: Date.now(), serverUpdatedAt: serverTimestamp()
+  }, { merge: true });
+}
+
+export async function deleteLearningSpace(uid: string, spaceId: string): Promise<void> {
+  await deleteDoc(doc(db, "users", uid, "learningSpaces", spaceId));
 }

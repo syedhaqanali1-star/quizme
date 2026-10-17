@@ -32,32 +32,28 @@ For a production-like local run, build the frontend with `npm run build`, then s
 
 ## Environment variables
 
-| Variable | Required | Description |
+| Variable | Where to set it | Description |
 |---|---|---|
-| `NVIDIA_API_KEY` | For AI features | NVIDIA API key, used only by the backend |
-| `NVIDIA_MODEL` | No | Model name; defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b` |
-| `NVIDIA_BASE_URL` | No | OpenAI-compatible NVIDIA endpoint base URL |
-| `JWT_SECRET` | **Yes in production** | Long random signing secret for account tokens |
-| `PORT` | No | API and WebSocket port; defaults to `3001` |
-| `CLIENT_ORIGIN` | Recommended | Allowed frontend origin(s), comma-separated |
-| `PUBLIC_APP_URL` | For hosted-game links | Public frontend URL |
-| `DATABASE_PATH` | No | SQLite database file path |
-| `VITE_API_URL` | For remote frontend | API base URL, including `/api` |
-| `VITE_WS_URL` | For remote frontend | WebSocket host, without `ws://` or `wss://` |
+| `NVIDIA_API_KEY` | Cloudflare Worker **Secret** | Required for AI features; never put it in client code |
+| `FIREBASE_WEB_API_KEY` | `wrangler.jsonc` | Public Firebase web API key used to verify Google sign-in tokens |
+| `NVIDIA_MODEL` | `wrangler.jsonc` | Defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b` |
+| `NVIDIA_BASE_URL` | `wrangler.jsonc` | NVIDIA OpenAI-compatible endpoint base URL |
+| `PUBLIC_APP_URL` | `wrangler.jsonc` | Public URL used in live-game join links |
+| `CLIENT_ORIGIN` | `wrangler.jsonc` | Comma-separated allowed browser origins |
+| `JWT_SECRET`, `PORT`, `DATABASE_PATH` | Local Node backend only | Used by the legacy local Express server, not by the Cloudflare deployment |
 
 ## What is implemented
 
-- Email/password registration and login; bcrypt password hashing; signed seven-day session tokens.
-- SQLite persistence for accounts and study sets; the database file is created automatically. Study-set editing uses an upsert and is scoped to the authenticated owner.
+- Google sign-in through Firebase Authentication and saved study sets in Firebase Firestore. The Cloudflare AI endpoints verify Firebase ID tokens before processing requests.
 - Responsive dashboard with light/dark toggle, library search, set CRUD, manual card creation and review/edit-before-save workflow.
 - Flashcards, shuffled multiple choice, written-answer practice, matching, progress indicators, and AI study assistant.
 - NVIDIA-backed structured flashcard generation with JSON parsing/validation and one repair retry; server-side request limits; file size/type validation; image understanding for uploaded image files; text and PDF extraction where supported.
-- Real WebSocket live rooms with server-generated unique numeric PINs, host/player roles, lobby updates, synced question progression, scoring, leaderboards, inactive room expiry, and disconnect handling. Live rooms are intentionally ephemeral and kept in server memory.
+- Real-time WebSocket live rooms using a Cloudflare Durable Object, with PINs, host/player roles, lobby updates, synced question progression, scoring, leaderboards, room expiry, and disconnect handling. Live rooms are temporary and may be lost after runtime restarts.
 - Supplied logo stored at `client/public/assets/quizme-logo.jpg` and used directly; reference images are retained in the root for design provenance.
 
 ## Important limitations / production notes
 
-- The live-game room state is ephemeral. For horizontal scaling or room recovery, add a shared room adapter (for example Redis) behind the game service. A single persistent Node process is expected for this V1 WebSocket implementation.
+- Live-game room state is temporary. Durable Objects coordinate all active players, but this implementation does not persist room state across runtime restarts.
 - PDF text extraction is supported. DOCX files pass the upload filter but DOCX extraction is not implemented yet; use TXT/PDF or an image until a DOCX parser is added. The current image route uses NVIDIA vision-capable model support, so select a vision-capable `NVIDIA_MODEL` for image uploads. If the configured model is text-only, image generation will return a provider error.
 - The UI requires a server account for sign-in. Seed cards are shown for a newly registered account when it has no saved sets; these are local sample study sets, not multiplayer users or fabricated game participants.
 - The frontend currently uses server-persisted sets for signed-in accounts. A fully offline-first IndexedDB sync queue and cross-device account sync conflict resolution are not implemented in this initial project.
@@ -71,8 +67,9 @@ For a production-like local run, build the frontend with `npm run build`, then s
 - `client/src/services/api.ts`: authenticated HTTP service and AI calls.
 - `client/src/types.ts`: shared client domain types.
 - `client/src/styles.css`: responsive design system and light/dark tokens.
-- `server/src/index.js`: REST API, auth middleware, AI provider adapter, WebSocket game server.
-- `server/src/db.js`: SQLite schema and database initialization.
+- `worker/index.js`: Cloudflare API routes, Firebase ID-token verification, NVIDIA AI calls, and the `LiveRoom` Durable Object.
+- `wrangler.jsonc`: Worker entry point, static assets, Durable Object binding/migration, and non-secret configuration.
+- `server/src/index.js` and `server/src/db.js`: legacy local Node/Express API and SQLite storage for development/reference.
 
 The backend is modular enough to extract `aiService`, `studySetService`, `storageService`, and `gameService` into separate modules as the application grows. Firebase is not included in V1.
 

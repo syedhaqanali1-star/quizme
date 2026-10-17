@@ -1,9 +1,7 @@
 import { auth } from "../lib/firebase";
 
-// Relative by default so phones and Cloudflare Tunnel use the same origin as the app.
-const configuredApi = String(import.meta.env.VITE_API_URL || "").trim();
-const remoteBrowserWithLocalApi = location.hostname !== "localhost" && location.hostname !== "127.0.0.1" && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configuredApi);
-const API = (configuredApi && !remoteBrowserWithLocalApi ? configuredApi : "/api").replace(/\/$/, "");
+// Cloudflare serves the frontend and API from the same origin.
+const API = "/api";
 
 // Keep legacy tokens available for compatibility, but prefer Firebase ID tokens
 // whenever a Google-authenticated Firebase user is present.

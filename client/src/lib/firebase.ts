@@ -4,6 +4,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithCustomToken,
   signOut,
   onAuthStateChanged,
   setPersistence,
@@ -47,6 +48,13 @@ export async function loginWithGoogle() {
   await persistenceReady;
   const result = await signInWithPopup(auth, provider);
   return { user: result.user, isNewUser: Boolean(getAdditionalUserInfo(result)?.isNewUser) };
+}
+
+export async function loginWithCustomToken(customToken: string) {
+  if (!customToken) throw new Error('The verification service did not return a sign-in token.');
+  await persistenceReady;
+  const result = await signInWithCustomToken(auth, customToken);
+  return result.user;
 }
 
 export async function logoutGoogle() {

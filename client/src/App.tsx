@@ -101,9 +101,24 @@ async function handleGoogleSignIn() {
   setAuthError("");
 
   try {
-    await loginWithGoogle();
-    // The Firebase auth listener above updates the user
-    // and loads their saved study sets automatically.
+    const result = await loginWithGoogle();
+    if (result.isNewUser) {
+      try {
+        const idToken = await result.user.getIdToken();
+        const response = await fetch("/api/welcome", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + idToken },
+          body: JSON.stringify({}),
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          console.warn("Quizme welcome email was not sent:", data.error || response.status);
+        }
+      } catch (emailError) {
+        console.warn("Quizme welcome email request failed.", emailError);
+      }
+    }
+    // The Firebase auth listener updates the user and loads study sets automatically.
   } catch (error) {
     setAuthError(
       error instanceof Error

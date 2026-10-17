@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: quizme-backend
+    runtime: node
+    plan: starter
+    region: ohio
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    numInstances: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_PATH
+        value: /var/data/quizme.sqlite
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        value: https://quizme.syedhaqanali.workers.dev
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+    disk:
+      name: quizme-sqlite-data
+      mountPath: /var/data
+      sizeGB: 1

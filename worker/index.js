@@ -109,6 +109,15 @@ async function handleApi(request, env) {
   }
 
   try {
+    if (url.pathname === "/api/welcome") {
+      if (!user.email || !env.RESEND_API_KEY) return errorResponse(request, env, "Welcome email is not configured yet.", 503);
+      const id = env.WELCOME_EMAILS.idFromName(user.uid);
+      const r = await env.WELCOME_EMAILS.get(id).fetch("https://welcome.internal/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: user.uid, email: user.email, name: user.name || "there", appUrl: env.PUBLIC_APP_URL || "https://quizme.webryxo.com", apiKey: env.RESEND_API_KEY, from: env.RESEND_FROM || "Quizme <onboarding@resend.dev>" }) });
+      const result = await r.json().catch(() => ({}));
+      if (!r.ok) return errorResponse(request, env, result.error || "Welcome email could not be sent.", r.status);
+      return json({ ok: true, sent: !!result.sent, alreadySent: !!result.alreadySent }, 200, headers);
+    }
+
     if (url.pathname === "/api/ai/generate") {
       const body = await request.json();
       const text = String(body.text || "").trim();
@@ -186,6 +195,25 @@ async function handleApi(request, env) {
     return errorResponse(request, env, "Not found.", 404);
   } catch (error) {
     return errorResponse(request, env, error.message || "The request failed.", error.status || 502);
+  }
+}
+
+export class WelcomeEmailState {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(request) {
+    if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+    let p; try { p = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+    if (!p?.uid || !p?.email || !p?.apiKey) return json({ error: "Welcome email is not configured." }, 503);
+    return this.state.blockConcurrencyWhile(async () => {
+      if (await this.state.storage.get("welcomeEmailStatus") === "sent") return json({ ok: true, sent: false, alreadySent: true });
+      const name = String(p.name || "there").replace(/[&<>]/g, "");
+      const appUrl = String(p.appUrl || "https://quizme.webryxo.com");
+      const html = "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#211b3a'><div style='background:#6d4aff;color:white;padding:28px;text-align:center'><h1>Welcome to Quizme!</h1><p>Make learning feel like progress.</p></div><div style='padding:28px'><h2>Hi " + name + "!</h2><p>We're excited to have you in Quizme. Your learning space is ready.</p><ul><li>Create flashcards and quizzes</li><li>Organize study sets</li><li>Use AI-powered study tools</li><li>Play live learning games</li></ul><p><a href='" + appUrl + "' style='background:#6d4aff;color:white;padding:14px 22px;text-decoration:none;border-radius:8px'>Start learning</a></p><p>Happy studying,<br>The Quizme Team</p></div></div>";
+      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + p.apiKey, "Content-Type": "application/json" }, body: JSON.stringify({ from: p.from || "Quizme <onboarding@resend.dev>", to: [p.email], subject: "Welcome to Quizme!", html: html, text: "Welcome to Quizme, " + name + "! Create flashcards, practice quizzes, organize study sets, and learn together. Get started: " + appUrl }) });
+      if (!r.ok) return json({ error: "Resend could not send the welcome email (" + r.status + "). " + (await r.text()).slice(0, 250) }, 502);
+      await this.state.storage.put("welcomeEmailStatus", "sent");
+      return json({ ok: true, sent: true, alreadySent: false });
+    });
   }
 }
 

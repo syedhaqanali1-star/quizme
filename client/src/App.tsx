@@ -181,7 +181,28 @@ function getOptions(s:StudySet,q:Card){const defs=[...new Set(s.cards.filter(c=>
 const [options,setOptions]=useState<string[]>([]);useEffect(()=>{if(selected&&mode==='quiz'&&!quizDone&&quizOrder.length){const q=selected.cards[quizOrder[quizIndex]];setOptions(getOptions(selected,q))}},[mode,quizIndex,quizOrder,selected,quizDone]);
 async function createLearningRoom(e?:React.FormEvent){e?.preventDefault();const title=learningTitle.trim();if(!title)return;if(!firebaseUser){setLearningError("Sign in with Google to save your learning spaces.");return}setLearningBusy(true);setLearningError("");try{const space=await createLearningSpace(firebaseUser.uid,title);setLearningSpaces(current=>[space,...current]);setActiveLearningSpace(space);setLearningMessages([]);setLearningTitle("");setPage("Learn")}catch(error){setLearningError(error instanceof Error?error.message:"Could not create this learning space.")}finally{setLearningBusy(false)}}
 async function openLearningRoom(space:LearningSpace){if(!firebaseUser)return;setActiveLearningSpace(space);setLearningMessages([]);setLearningError("");setLearningLoading(true);try{setLearningMessages(await loadLearningMessages(firebaseUser.uid,space.id))}catch(error){setLearningError(error instanceof Error?error.message:"Could not load this conversation.")}finally{setLearningLoading(false)}}
-async function sendLearningMessage(e:React.FormEvent){e.preventDefault();const content=learningInput.trim();if(!content||!activeLearningSpace||!firebaseUser||learningBusy)return;const userMessage:LearningMessage={id:crypto.randomUUID(),role:"user",content,createdAt:Date.now()};setLearningInput("");setLearningMessages(current=>[...current,userMessage]);setLearningBusy(true);setLearningError("");try{await saveLearningMessage(firebaseUser.uid,activeLearningSpace.id,userMessage);const history=[...learningMessages,userMessage].slice(-16).map(m=>(m.role==="user"?"Student: ":"Tutor: ")+m.content).join("\\n\\n");const result=await api<{answer:string}>("/ai/assistant",{method:"POST",body:JSON.stringify({question:"You are the user's personal learning tutor for the topic \""+activeLearningSpace.title.replace(/["\\\\]/g,"")+"\\". Teach step by step, ask helpful follow-up questions when useful, adapt to their level, and give a practical next step. Continue this conversation using the recent chat history below.\n\\n"+history+"\n\\nReply to the student's latest message.",cards:[]})});const assistantMessage:LearningMessage={id:crypto.randomUUID(),role:"assistant",content:result.answer,createdAt:Date.now()};await saveLearningMessage(firebaseUser.uid,activeLearningSpace.id,assistantMessage);setLearningMessages(current=>[...current,assistantMessage]);const updated={...activeLearningSpace,updatedAt:Date.now()};setActiveLearningSpace(updated);setLearningSpaces(current=>[updated,...current.filter(s=>s.id!==updated.id)]);await saveLearningSpace(firebaseUser.uid,updated)}catch(error){setLearningError(error instanceof Error?error.message:"The tutor could not reply. Please try again.")}finally{setLearningBusy(false)}}
+async function sendLearningMessage(e:React.FormEvent){
+  e.preventDefault();
+  const content=learningInput.trim();
+  if(!content||!activeLearningSpace||!firebaseUser||learningBusy)return;
+  const userMessage:LearningMessage={id:crypto.randomUUID(),role:"user",content,createdAt:Date.now()};
+  setLearningInput("");
+  setLearningMessages(current=>[...current,userMessage]);
+  setLearningBusy(true);setLearningError("");
+  try{
+    await saveLearningMessage(firebaseUser.uid,activeLearningSpace.id,userMessage);
+    const history=[...learningMessages,userMessage].slice(-16).map(m=>(m.role==="user"?"Student: ":"Tutor: ")+m.content).join("\n\n");
+    const question="You are the user's personal learning tutor for the topic "+activeLearningSpace.title+". Teach step by step, adapt to their level, and give a practical next step. Continue this conversation using the recent chat history below.\n\n"+history+"\n\nReply to the student's latest message.";
+    const result=await api<{answer:string}>("/ai/assistant",{method:"POST",body:JSON.stringify({question,cards:[]})});
+    const assistantMessage:LearningMessage={id:crypto.randomUUID(),role:"assistant",content:result.answer,createdAt:Date.now()};
+    await saveLearningMessage(firebaseUser.uid,activeLearningSpace.id,assistantMessage);
+    setLearningMessages(current=>[...current,assistantMessage]);
+    const updated={...activeLearningSpace,updatedAt:Date.now()};
+    setActiveLearningSpace(updated);setLearningSpaces(current=>[updated,...current.filter(s=>s.id!==updated.id)]);
+    await saveLearningSpace(firebaseUser.uid,updated);
+  }catch(error){setLearningError(error instanceof Error?error.message:"The tutor could not reply. Please try again.");}
+  finally{setLearningBusy(false);}
+}
 async function removeLearningRoom(space:LearningSpace){if(!firebaseUser)return;if(!confirm("Delete this learning space? Its saved chat will no longer be available."))return;try{await deleteLearningSpace(firebaseUser.uid,space.id);setLearningSpaces(current=>current.filter(s=>s.id!==space.id));if(activeLearningSpace?.id===space.id){setActiveLearningSpace(null);setLearningMessages([])}}catch(error){setLearningError(error instanceof Error?error.message:"Could not delete this learning space.")}}
 async function askAssistant(e:React.FormEvent){e.preventDefault();if(!assistantQuestion.trim())return;setAssistantBusy(true);setAssistantAnswer('');try{const r=await api<{answer:string}>('/ai/assistant',{method:'POST',body:JSON.stringify({question:assistantQuestion,cards:selected?.cards||[]})});setAssistantAnswer(r.answer)}catch(e){setAssistantAnswer((e as Error).message)}finally{setAssistantBusy(false)}}
 function connectGame(role: 'host' | 'player' = gameRole || 'player') {

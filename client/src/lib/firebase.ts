@@ -1,4 +1,5 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
+import { getAdditionalUserInfo } from "firebase/auth";
 import {
   getAuth,
   GoogleAuthProvider,
@@ -44,7 +45,7 @@ const persistenceReady = setPersistence(auth, browserLocalPersistence);
 export async function loginWithGoogle() {
   await persistenceReady;
   const result = await signInWithPopup(auth, provider);
-  return result.user;
+  return { user: result.user, isNewUser: Boolean(getAdditionalUserInfo(result)?.isNewUser) };
 }
 
 export async function logoutGoogle() {

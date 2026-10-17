@@ -155,16 +155,9 @@ async function askAssistant(e:React.FormEvent){e.preventDefault();if(!assistantQ
 function connectGame(role: 'host' | 'player' = gameRole || 'player') {
   ws.current?.close();
   setGameError(''); setGameData(null); setGameQuestion(null); setGameAnswer(null); setGameStatus('connecting');
-  // Use the current page's hostname by default. localhost would point at the phone itself.
-  const configured = String(import.meta.env.VITE_WS_URL || '').trim();
-  const configuredHost = configured.replace(/^(wss?|https?):\/\//, '').split('/')[0];
-  const remotePageWithLocalConfig = location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' && /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configuredHost);
-  const useConfigured = Boolean(configured) && !remotePageWithLocalConfig;
-  const wsHost = useConfigured ? configuredHost : location.host;
+  // The Cloudflare Worker serves both the app and the WebSocket endpoint.
   const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = useConfigured && /^(ws|wss|http|https):\/\//.test(configured)
-    ? `${configured.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:').replace(/\/$/, '')}/live`
-    : `${wsProtocol}//${wsHost}/live`;
+  const wsUrl = `${wsProtocol}//${location.host}/live`;
   const socket = new WebSocket(wsUrl);
   ws.current=socket;
   socket.onopen=()=>{

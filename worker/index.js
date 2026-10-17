@@ -285,7 +285,7 @@ export class LiveRoom {
       const room = { pin, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
-      this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || new URL(requestUrlSafe(this.env)).origin}/?join=${pin}` });
+      this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });
       this.broadcast(room, "lobby");
       return;
     }
@@ -353,9 +353,6 @@ export class LiveRoom {
   }
 }
 
-function requestUrlSafe(env) {
-  return { origin: env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev" };
-}
 
 export default {
   async fetch(request, env) {

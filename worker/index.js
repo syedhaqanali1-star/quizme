@@ -272,9 +272,10 @@ export class EmailOtpState {
       if (!email || !body.apiKey) return json({ error: "Email verification is not configured." }, 503);
       return this.state.blockConcurrencyWhile(async () => {
         const now = Date.now();
-        const lastSent = await this.state.storage.get("lastSent") || 0;
-        const windowStart = await this.state.storage.get("windowStart") || now;
-        let sends = await this.state.storage.get("sendCount") || 0;
+        const rate = await this.state.storage.get("sendRate") || { lastSent: 0, windowStart: now, sends: 0 };
+        const lastSent = rate.lastSent || 0;
+        const windowStart = rate.windowStart || now;
+        let sends = rate.sends || 0;
         if (now - lastSent < 60_000) return json({ error: "Please wait a minute before requesting another code." }, 429);
         if (now - windowStart > 60 * 60_000) { sends = 0; await this.state.storage.put("windowStart", now); }
         if (sends >= 5) return json({ error: "Too many codes requested. Try again in an hour." }, 429);
@@ -284,28 +285,29 @@ export class EmailOtpState {
         const hash = base64Url(new Uint8Array(digest));
         const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + body.apiKey, "Content-Type": "application/json" }, body: JSON.stringify({ from: body.from || "Quizme <onboarding@resend.dev>", to: [email], subject: "Your Quizme sign-in code", text: "Your Quizme verification code is " + code + ". It expires in 10 minutes. If you did not request this, you can ignore this email.", html: "<div style='font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:30px;color:#172033'><h1 style='color:#6555e8'>Your Quizme code</h1><p>Use this one-time code to sign in to Quizme:</p><div style='font-size:34px;letter-spacing:10px;font-weight:700;padding:18px 0'>" + code + "</div><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p></div>" }) });
         if (!response.ok) return json({ error: "Resend could not deliver the code. Check your sender domain and RESEND_FROM." }, 502);
-        await this.state.storage.put({ codeHash: hash, codeSalt: salt, expiresAt: now + 10 * 60_000, attempts: 0, lastSent: now, windowStart: now - (now - windowStart > 60 * 60_000 ? 0 : 0), sendCount: sends + 1 });
+        await this.state.storage.put("otpState", { codeHash: hash, codeSalt: salt, expiresAt: now + 10 * 60_000, attempts: 0 });
+        await this.state.storage.put("sendRate", { lastSent: now, windowStart: now - windowStart > 60 * 60_000 ? now : windowStart, sends: sends + 1 });
         return json({ ok: true });
       });
     }
     if (body.action === "verify") {
       return this.state.blockConcurrencyWhile(async () => {
-        const stored = await this.state.storage.get(["codeHash", "codeSalt", "expiresAt", "attempts"]);
+        const stored = await this.state.storage.get("otpState") || {};
         if (!stored.codeHash || !stored.codeSalt || !stored.expiresAt || Date.now() > stored.expiresAt) {
-          await this.state.storage.delete(["codeHash", "codeSalt", "expiresAt", "attempts"]);
+          await this.state.storage.delete("otpState");
           return json({ error: "That code has expired. Request a new one." }, 400);
         }
         if ((stored.attempts || 0) >= 5) {
-          await this.state.storage.delete(["codeHash", "codeSalt", "expiresAt", "attempts"]);
+          await this.state.storage.delete("otpState");
           return json({ error: "Too many incorrect attempts. Request a new code." }, 429);
         }
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(stored.codeSalt + ":" + String(body.code || "")));
         const candidate = base64Url(new Uint8Array(digest));
         if (candidate !== stored.codeHash) {
-          await this.state.storage.put("attempts", (stored.attempts || 0) + 1);
+          await this.state.storage.put("otpState", { ...stored, attempts: (stored.attempts || 0) + 1 });
           return json({ error: "That code is incorrect. Check your email and try again." }, 400);
         }
-        await this.state.storage.delete(["codeHash", "codeSalt", "expiresAt", "attempts"]);
+        await this.state.storage.delete("otpState");
         return json({ verified: true });
       });
     }

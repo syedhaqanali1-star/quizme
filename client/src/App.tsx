@@ -102,21 +102,22 @@ async function handleGoogleSignIn() {
 
   try {
     const result = await loginWithGoogle();
-    if (result.isNewUser) {
-      try {
-        const idToken = await result.user.getIdToken();
-        const response = await fetch("/api/welcome", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + idToken },
-          body: JSON.stringify({}),
-        });
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          console.warn("Quizme welcome email was not sent:", data.error || response.status);
-        }
-      } catch (emailError) {
-        console.warn("Quizme welcome email request failed.", emailError);
+    // Request the welcome email after any successful sign-in. The Worker Durable Object
+    // deduplicates successful sends per Firebase UID, and this also allows recovery when
+    // an earlier first-sign-in attempt did not reach Resend.
+    try {
+      const idToken = await result.user.getIdToken();
+      const response = await fetch("/api/welcome", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + idToken },
+        body: JSON.stringify({}),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        console.warn("Quizme welcome email was not sent:", data.error || response.status);
       }
+    } catch (emailError) {
+      console.warn("Quizme welcome email request failed.", emailError);
     }
     // The Firebase auth listener updates the user and loads study sets automatically.
   } catch (error) {

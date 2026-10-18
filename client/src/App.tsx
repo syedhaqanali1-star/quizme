@@ -88,19 +88,26 @@ useEffect(() => {
     } as User);
 
     try {
-      const [cloudSets, spaces, streak] = await Promise.all([loadCloudSets(firebaseAccount.uid), loadLearningSpaces(firebaseAccount.uid), loadStudyStreak(firebaseAccount.uid)]);
+      const [setsResult, spacesResult, streakResult] = await Promise.allSettled([
+        loadCloudSets(firebaseAccount.uid),
+        loadLearningSpaces(firebaseAccount.uid),
+        loadStudyStreak(firebaseAccount.uid),
+      ]);
 
+      if (setsResult.status === "rejected") throw setsResult.reason;
       if (active) {
-        setSets(cloudSets as StudySet[]);
-        setLearningSpaces(spaces);
-        setStudyStreak(streak);
+        setSets(setsResult.value as StudySet[]);
+        if (spacesResult.status === "fulfilled") setLearningSpaces(spacesResult.value);
+        if (streakResult.status === "fulfilled") setStudyStreak(streakResult.value);
+        else setStudyStreak({ current: 0, best: 0, lastStudyDate: null });
       }
     } catch (error) {
       if (active) {
         setSets([]);
-        notify(
-          "Couldn't load your cloud study sets. Check your connection and Firebase rules."
-        );
+        const firebaseCode = (error as { code?: string })?.code;
+        notify(firebaseCode === "permission-denied"
+          ? "Firebase denied access to your study cards. Check Firestore rules for users/{your-user-id}/studySets/{set-id}."
+          : `Couldn't load your cloud study cards${error instanceof Error ? `: ${error.message}` : ". Check your connection and try again."}`);
       }
     } finally {
       if (active) setAuthReady(true);

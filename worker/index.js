@@ -101,7 +101,7 @@ function base64Url(bytes) {
   const data = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
   let binary = "";
   for (const byte of data) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 async function firebaseCustomToken(env, email) {
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) throw Object.assign(new Error("Email code sign-in needs FIREBASE_SERVICE_ACCOUNT_JSON configured as a Cloudflare Worker secret."), { status: 503 });
@@ -154,7 +154,7 @@ async function handleApi(request, env) {
     let body; try { body = await request.json(); } catch { return errorResponse(request, env, "Enter the code from your email.", 400); }
     const email = String(body.email || "").trim().toLowerCase();
     const code = String(body.code || "").replace(/\D/g, "");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\\d{6}$/.test(code)) return errorResponse(request, env, "Enter the email address and six-digit code.", 400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) return errorResponse(request, env, "Enter the email address and six-digit code.", 400);
     const id = env.EMAIL_OTP.idFromName(email);
     const response = await env.EMAIL_OTP.get(id).fetch("https://otp.internal/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "verify", email, code }) });
     const result = await response.json().catch(() => ({}));

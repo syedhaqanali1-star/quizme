@@ -209,7 +209,7 @@ function connectGame(role: 'host' | 'player' = gameRole || 'player') {
     if(m.type==='error'){setGameError(m.message||'Could not join this game.');setGameStatus('error')}
     else if(m.type==='hosted'){setGamePin(m.pin);setGameStatus('lobby');setGameData(m);notify('Game created — share the code')}
     else if(m.type==='joined'){setGameStatus('lobby');setGameData(m)}
-    else if(['lobby','scores'].includes(m.type)){setGameData(m.room);setGameStatus(m.room.status||'lobby')}
+    else if(['lobby','scores','timer'].includes(m.type)){setGameData(m.room);setGameStatus(m.room.status||'lobby')}
     else if(m.type==='question'){setGameData(m.room);if(role==='player'){setGameQuestion({...m.question,index:m.index,total:m.total});setGameAnswer(null);setChestOffer(null);setChestResult(null)}setGameStatus('playing')}
     else if(m.type==='chestOffer'){setChestOffer(m);setChestResult(null)}
     else if(m.type==='chestResult'){setChestResult(m);setChestOffer(null);setTargetChoice(null);setGameData((d:any)=>d?{...d,myScore:m.score}:d)}

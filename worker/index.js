@@ -374,3 +374,9 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+
+// Legacy Durable Object exports retained for Cloudflare migration compatibility.
+// Email routes are removed; these classes are not used by application routes.
+export class WelcomeEmailState { constructor(state, env) { this.state = state; this.env = env; } }
+export class EmailOtpState { constructor(state, env) { this.state = state; this.env = env; } }

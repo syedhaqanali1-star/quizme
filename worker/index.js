@@ -125,7 +125,11 @@ async function firebaseCustomToken(env, email) {
   if (!signIn.ok || !session.idToken) throw Object.assign(new Error("Firebase could not complete email sign-in. Check the service-account configuration and enabled Identity Toolkit API."), { status: 502 });
   const update = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + env.FIREBASE_WEB_API_KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: session.idToken, email: email.toLowerCase(), emailVerified: true, returnSecureToken: true }) });
   const updated = await update.json().catch(() => ({}));
-  if (!update.ok || !updated.idToken) throw Object.assign(new Error("Firebase could not finish setting up this email account."), { status: 502 });
+  if (!update.ok || !updated.idToken) {
+    const firebaseError = String(updated.error?.message || "UNKNOWN_FIREBASE_ERROR").replace(/[^A-Z0-9_]/gi, "").slice(0, 80) || "UNKNOWN_FIREBASE_ERROR";
+    console.error("Firebase email account setup failed:", firebaseError);
+    throw Object.assign(new Error("Firebase account setup failed (" + firebaseError + ")."), { status: 502 });
+  }
   return { customToken, email: email.toLowerCase() };
 }
 

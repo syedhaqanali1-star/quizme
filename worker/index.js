@@ -97,76 +97,10 @@ function parseCards(raw) {
 }
 
 
-function base64Url(bytes) {
-  const data = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
-  let binary = "";
-  for (const byte of data) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-}
-async function firebaseCustomToken(env, email) {
-  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) throw Object.assign(new Error("Email code sign-in needs FIREBASE_SERVICE_ACCOUNT_JSON configured as a Cloudflare Worker secret."), { status: 503 });
-  let account;
-  try { account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON); } catch { throw Object.assign(new Error("Firebase service-account secret is not valid JSON."), { status: 503 }); }
-  if (!account.client_email || !account.private_key || !account.project_id) throw Object.assign(new Error("Firebase service-account secret is missing required fields."), { status: 503 });
-  const now = Math.floor(Date.now() / 1000);
-  const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  // Firebase UIDs must be stable and at most 128 characters.
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email.toLowerCase())));
-  const uid = "qm_" + [...digest.slice(0, 18)].map(b => b.toString(16).padStart(2, "0")).join("");
-  const payload = base64Url(JSON.stringify({ iss: account.client_email, sub: account.client_email, aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit", iat: now, exp: now + 3600, uid, claims: { email: email.toLowerCase(), email_verified: true } }));
-  const unsigned = header + "." + payload;
-  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
-  const binary = Uint8Array.from(atob(pem), ch => ch.charCodeAt(0));
-  const key = await crypto.subtle.importKey("pkcs8", binary, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
-  const customToken = unsigned + "." + base64Url(new Uint8Array(signature));
-  const signIn = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=" + env.FIREBASE_WEB_API_KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: customToken, returnSecureToken: true }) });
-  const session = await signIn.json().catch(() => ({}));
-  if (!signIn.ok || !session.idToken) throw Object.assign(new Error("Firebase could not complete email sign-in. Check the service-account configuration and enabled Identity Toolkit API."), { status: 502 });
-  const update = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + env.FIREBASE_WEB_API_KEY, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: session.idToken, email: email.toLowerCase(), emailVerified: true, returnSecureToken: true }) });
-  const updated = await update.json().catch(() => ({}));
-  if (!update.ok || !updated.idToken) {
-    const firebaseError = String(updated.error?.message || "UNKNOWN_FIREBASE_ERROR").replace(/[^A-Z0-9_]/gi, "").slice(0, 80) || "UNKNOWN_FIREBASE_ERROR";
-    console.error("Firebase email account setup failed:", firebaseError);
-    throw Object.assign(new Error("Firebase account setup failed (" + firebaseError + ")."), { status: 502 });
-  }
-  return { customToken, email: email.toLowerCase() };
-}
-
 async function handleApi(request, env) {
   const url = new URL(request.url);
   const headers = corsHeaders(request, env);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-  if (url.pathname === "/api/auth/email/send" && request.method === "POST") {
-    if (!env.EMAIL_OTP.get) return errorResponse(request, env, "Email verification is not configured. Deploy the EMAIL_OTP Durable Object binding first.", 503);
-    let body; try { body = await request.json(); } catch { return errorResponse(request, env, "Enter a valid email address.", 400); }
-    const email = String(body.email || "").trim().toLowerCase();
-    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorResponse(request, env, "Enter a valid email address.", 400);
-    if (!env.RESEND_API_KEY) return errorResponse(request, env, "Email delivery is not configured. Add RESEND_API_KEY to Cloudflare Worker secrets.", 503);
-    if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return errorResponse(request, env, "Email sign-in is not fully configured yet. Add FIREBASE_SERVICE_ACCOUNT_JSON as a Cloudflare Worker secret.", 503);
-    try {
-      const id = env.EMAIL_OTP.idFromName(email);
-      const response = await env.EMAIL_OTP.get(id).fetch("https://otp.internal/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", email, apiKey: env.RESEND_API_KEY, from: env.RESEND_FROM || "Quizme <onboarding@resend.dev>", appUrl: env.PUBLIC_APP_URL || "https://quizme.webryxo.com" }) });
-      const result = await response.json().catch(() => ({}));
-      return response.ok ? json({ ok: true }, 200, headers) : errorResponse(request, env, result.error || "Could not send a verification code.", response.status);
-    } catch (error) {
-      console.error("Email OTP send failed:", error instanceof Error ? error.message : "Unknown Worker error");
-      return errorResponse(request, env, "The email service is temporarily unavailable. Please try again shortly.", 502);
-    }
-  }
-  if (url.pathname === "/api/auth/email/verify" && request.method === "POST") {
-    let body; try { body = await request.json(); } catch { return errorResponse(request, env, "Enter the code from your email.", 400); }
-    const email = String(body.email || "").trim().toLowerCase();
-    const code = String(body.code || "").replace(/\D/g, "");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) return errorResponse(request, env, "Enter the email address and six-digit code.", 400);
-    const id = env.EMAIL_OTP.idFromName(email);
-    const response = await env.EMAIL_OTP.get(id).fetch("https://otp.internal/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "verify", email, code }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.verified) return errorResponse(request, env, result.error || "That code is invalid or expired.", response.status || 400);
-    try { return json(await firebaseCustomToken(env, email), 200, headers); }
-    catch (error) { return errorResponse(request, env, error.message || "Could not complete sign-in.", error.status || 502); }
-  }
-
   if ((url.pathname === "/health" || url.pathname === "/api/health") && request.method === "GET") {
     return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.NVIDIA_API_KEY), liveGames: "Durable Object" }, 200, headers);
   }
@@ -181,15 +115,6 @@ async function handleApi(request, env) {
   }
 
   try {
-    if (url.pathname === "/api/welcome") {
-      if (!user.email || !env.RESEND_API_KEY) return errorResponse(request, env, "Welcome email is not configured yet.", 503);
-      const id = env.WELCOME_EMAILS.idFromName(user.uid);
-      const r = await env.WELCOME_EMAILS.get(id).fetch("https://welcome.internal/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: user.uid, email: user.email, name: user.name || "there", appUrl: env.PUBLIC_APP_URL || "https://quizme.webryxo.com", apiKey: env.RESEND_API_KEY, from: env.RESEND_FROM || "Quizme <onboarding@resend.dev>" }) });
-      const result = await r.json().catch(() => ({}));
-      if (!r.ok) return errorResponse(request, env, result.error || "Welcome email could not be sent.", r.status);
-      return json({ ok: true, sent: !!result.sent, alreadySent: !!result.alreadySent }, 200, headers);
-    }
-
     if (url.pathname === "/api/ai/generate") {
       const body = await request.json();
       const text = String(body.text || "").trim();
@@ -270,88 +195,6 @@ async function handleApi(request, env) {
   }
 }
 
-
-export class EmailOtpState {
-  constructor(state, env) { this.state = state; this.env = env; }
-  async fetch(request) {
-    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-    let body; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
-    const email = String(body.email || "").trim().toLowerCase();
-    if (body.action === "send") {
-      if (!email || !body.apiKey) return json({ error: "Email verification is not configured." }, 503);
-      return this.state.blockConcurrencyWhile(async () => {
-        const now = Date.now();
-        const rate = await this.state.storage.get("sendRate") || { lastSent: 0, windowStart: now, sends: 0 };
-        const lastSent = rate.lastSent || 0;
-        const windowStart = rate.windowStart || now;
-        let sends = rate.sends || 0;
-        if (now - lastSent < 60_000) return json({ error: "Please wait a minute before requesting another code." }, 429);
-        if (now - windowStart > 60 * 60_000) { sends = 0; await this.state.storage.put("windowStart", now); }
-        if (sends >= 5) return json({ error: "Too many codes requested. Try again in an hour." }, 429);
-        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
-        const salt = base64Url(crypto.getRandomValues(new Uint8Array(16)));
-        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + code));
-        const hash = base64Url(new Uint8Array(digest));
-        const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + body.apiKey, "Content-Type": "application/json" }, body: JSON.stringify({ from: body.from || "Quizme <onboarding@resend.dev>", to: [email], subject: "Your Quizme sign-in code", text: "Your Quizme verification code is " + code + ". It expires in 10 minutes. If you did not request this, you can ignore this email.", html: "<div style='font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:30px;color:#172033'><h1 style='color:#6555e8'>Your Quizme code</h1><p>Use this one-time code to sign in to Quizme:</p><div style='font-size:34px;letter-spacing:10px;font-weight:700;padding:18px 0'>" + code + "</div><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p></div>" }) });
-        if (!response.ok) {
-          const resendBody = await response.json().catch(() => ({}));
-          const resendCode = String(resendBody?.name || resendBody?.error?.name || resendBody?.message || "RESEND_REQUEST_FAILED")
-            .replace(/[^A-Z0-9_]/gi, "_")
-            .replace(/_+/g, "_")
-            .slice(0, 64) || "RESEND_REQUEST_FAILED";
-          console.error("Resend OTP delivery failed:", response.status, resendCode);
-          return json({
-            error: "Resend could not deliver the code (HTTP " + response.status + ", " + resendCode + "). Check Resend Emails for the matching attempt."
-          }, 502);
-        }
-        await this.state.storage.put("otpState", { codeHash: hash, codeSalt: salt, expiresAt: now + 10 * 60_000, attempts: 0 });
-        await this.state.storage.put("sendRate", { lastSent: now, windowStart: now - windowStart > 60 * 60_000 ? now : windowStart, sends: sends + 1 });
-        return json({ ok: true });
-      });
-    }
-    if (body.action === "verify") {
-      return this.state.blockConcurrencyWhile(async () => {
-        const stored = await this.state.storage.get("otpState") || {};
-        if (!stored.codeHash || !stored.codeSalt || !stored.expiresAt || Date.now() > stored.expiresAt) {
-          await this.state.storage.delete("otpState");
-          return json({ error: "That code has expired. Request a new one." }, 400);
-        }
-        if ((stored.attempts || 0) >= 5) {
-          await this.state.storage.delete("otpState");
-          return json({ error: "Too many incorrect attempts. Request a new code." }, 429);
-        }
-        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(stored.codeSalt + ":" + String(body.code || "")));
-        const candidate = base64Url(new Uint8Array(digest));
-        if (candidate !== stored.codeHash) {
-          await this.state.storage.put("otpState", { ...stored, attempts: (stored.attempts || 0) + 1 });
-          return json({ error: "That code is incorrect. Check your email and try again." }, 400);
-        }
-        await this.state.storage.delete("otpState");
-        return json({ verified: true });
-      });
-    }
-    return json({ error: "Unknown action." }, 400);
-  }
-}
-
-export class WelcomeEmailState {
-  constructor(state, env) { this.state = state; this.env = env; }
-  async fetch(request) {
-    if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-    let p; try { p = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
-    if (!p?.uid || !p?.email || !p?.apiKey) return json({ error: "Welcome email is not configured." }, 503);
-    return this.state.blockConcurrencyWhile(async () => {
-      if (await this.state.storage.get("welcomeEmailStatus") === "sent") return json({ ok: true, sent: false, alreadySent: true });
-      const name = String(p.name || "there").replace(/[&<>]/g, "");
-      const appUrl = String(p.appUrl || "https://quizme.webryxo.com");
-      const html = "<div style='font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#211b3a'><div style='background:#6d4aff;color:white;padding:28px;text-align:center'><h1>Welcome to Quizme!</h1><p>Make learning feel like progress.</p></div><div style='padding:28px'><h2>Hi " + name + "!</h2><p>We're excited to have you in Quizme. Your learning space is ready.</p><ul><li>Create flashcards and quizzes</li><li>Organize study sets</li><li>Use AI-powered study tools</li><li>Play live learning games</li></ul><p><a href='" + appUrl + "' style='background:#6d4aff;color:white;padding:14px 22px;text-decoration:none;border-radius:8px'>Start learning</a></p><p>Happy studying,<br>The Quizme Team</p></div></div>";
-      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + p.apiKey, "Content-Type": "application/json" }, body: JSON.stringify({ from: p.from || "Quizme <onboarding@resend.dev>", to: [p.email], subject: "Welcome to Quizme!", html: html, text: "Welcome to Quizme, " + name + "! Create flashcards, practice quizzes, organize study sets, and learn together. Get started: " + appUrl }) });
-      if (!r.ok) return json({ error: "Resend could not send the welcome email (" + r.status + "). " + (await r.text()).slice(0, 250) }, 502);
-      await this.state.storage.put("welcomeEmailStatus", "sent");
-      return json({ ok: true, sent: true, alreadySent: false });
-    });
-  }
-}
 
 export class LiveRoom {
   constructor(state, env) {

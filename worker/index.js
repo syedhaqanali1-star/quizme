@@ -240,9 +240,9 @@ export class LiveRoom {
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      questions: room.questions.map(({ prompt, choices }) => ({ prompt, choices })),
       players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null })),
       leaderboard: [...room.players.values()].sort((a, b) => b.score - a.score).map((player) => ({ nickname: player.nickname, score: player.score })),
+      actions: (room.actions || []).slice(-30),
     };
   }
 
@@ -252,6 +252,41 @@ export class LiveRoom {
       try { if (player.ws?.readyState === WebSocket.OPEN) player.ws.send(payload); } catch {}
     }
     try { if (room.hostWs?.readyState === WebSocket.OPEN) room.hostWs.send(payload); } catch {}
+  }
+
+
+  action(room, text) {
+    room.actions ||= [];
+    room.actions.push({ id: crypto.randomUUID(), text, at: Date.now() });
+    room.actions = room.actions.slice(-50);
+  }
+
+  sendQuestion(room, player) {
+    if (!player?.ws || room.status !== "playing") return;
+    const source = room.questions[Math.floor(Math.random() * room.questions.length)];
+    const correctText = source.choices[source.correctIndex];
+    const choices = source.choices.map((text) => ({ text, correct: text === correctText })).sort(() => Math.random() - 0.5);
+    player.activeQuestion = { prompt: source.prompt, choices: choices.map((choice) => choice.text), correctIndex: choices.findIndex((choice) => choice.correct) };
+    player.answer = null;
+    player.questionStarted = Date.now();
+    player.questionCount = (player.questionCount || 0) + 1;
+    this.send(player.ws, "question", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: player.questionCount - 1, total: room.questions.length, room: this.roomView(room) });
+  }
+
+  scheduleNext(room, player, delay = 1100) {
+    const pin = room.pin, id = player.id;
+    setTimeout(() => {
+      const activeRoom = this.rooms.get(pin), activePlayer = activeRoom?.players.get(id);
+      if (activeRoom?.status === "playing" && activePlayer?.connected && !(activeRoom.endsAt && Date.now() >= activeRoom.endsAt)) this.sendQuestion(activeRoom, activePlayer);
+      else if (activeRoom?.status === "playing" && Date.now() >= activeRoom.endsAt) this.finishRoom(activeRoom);
+    }, delay);
+  }
+
+  finishRoom(room) {
+    if (!room || room.status !== "playing") return;
+    room.status = "finished";
+    this.action(room, "Game time is up — final scores are in.");
+    this.broadcast(room, "finished");
   }
 
   onClose(ws) {
@@ -289,7 +324,7 @@ export class LiveRoom {
         correctIndex: Math.max(0, Math.min(3, Number(question.correctIndex) || 0)),
       })).filter((question) => question.prompt && question.choices.length === 4);
       if (!questions.length) return this.send(ws, "error", { message: "Questions must have four answer choices." });
-      const room = { pin, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null };
+      const room = { pin, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [] };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
       this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });
@@ -305,12 +340,11 @@ export class LiveRoom {
       const nickname = String(message.nickname || "").trim().slice(0, 20);
       if (nickname.length < 2) return this.send(ws, "error", { message: "Your name must be at least 2 characters." });
       const id = crypto.randomUUID();
-      room.players.set(id, { id, nickname, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0 });
+      room.players.set(id, { id, nickname, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null });
       client.role = "player"; client.room = room.pin; client.playerId = id;
       this.send(ws, "joined", { pin: room.pin, playerId: id });
-      if (room.status === "playing" && room.questionIndex >= 0) {
-        const question = room.questions[room.questionIndex];
-        this.send(ws, "question", { question: { prompt: question.prompt, choices: question.choices }, index: room.questionIndex, total: room.questions.length, room: this.roomView(room) });
+      if (room.status === "playing") {
+        this.sendQuestion(room, room.players.get(id));
         this.broadcast(room, "scores");
       } else this.broadcast(room, "lobby");
       return;
@@ -323,18 +357,11 @@ export class LiveRoom {
       if (message.type === "start") {
         if (room.status !== "lobby") return;
         room.status = "playing"; room.questionIndex = 0; room.questionStarted = Date.now(); room.endsAt = Date.now() + room.durationMinutes * 60000;
-        this.broadcast(room, "question", { question: room.questions[0], index: 0, total: room.questions.length });
-        return;
-      }
-      if (message.type === "next") {
-        if (room.status !== "playing") return;
-        if ((room.endsAt && Date.now() >= room.endsAt) || room.questionIndex + 1 >= room.questions.length) {
-          room.status = "finished"; this.broadcast(room, "finished"); return;
-        }
-        room.questionIndex++;
-        for (const player of room.players.values()) player.answer = null;
-        room.questionStarted = Date.now();
-        this.broadcast(room, "question", { question: room.questions[room.questionIndex], index: room.questionIndex, total: room.questions.length });
+        this.action(room, "Game started — players are answering their own questions.");
+        for (const player of room.players.values()) this.sendQuestion(room, player);
+        this.broadcast(room, "scores");
+        const pin = room.pin;
+        setTimeout(() => { const activeRoom = this.rooms.get(pin); if (activeRoom?.status === "playing" && Date.now() >= activeRoom.endsAt) this.finishRoom(activeRoom); }, room.durationMinutes * 60000 + 100);
         return;
       }
       if (message.type === "close") {
@@ -346,16 +373,65 @@ export class LiveRoom {
 
     if (client.role === "player" && message.type === "answer") {
       const player = room.players.get(client.playerId);
-      const question = room.questions[room.questionIndex];
+      const question = player?.activeQuestion;
       if (!player || room.status !== "playing" || player.answer !== null || !question) return;
+      if (room.endsAt && Date.now() >= room.endsAt) { this.finishRoom(room); return; }
       const answer = Number(message.choice);
       if (!Number.isInteger(answer) || answer < 0 || answer > 3) return;
-      const elapsed = Math.max(0, Date.now() - room.questionStarted);
+      const elapsed = Math.max(0, Date.now() - (player.questionStarted || Date.now()));
       player.answer = answer; player.totalTime += elapsed;
-      if (answer === question.correctIndex) { player.correct++; player.score += 1000 + Math.max(0, Math.round(500 * (1 - elapsed / 20000))); }
-      else player.incorrect++;
-      this.send(ws, "answerResult", { correct: answer === question.correctIndex, correctIndex: question.correctIndex, score: player.score });
+      const correct = answer === question.correctIndex;
+      if (correct) {
+        player.correct++;
+        player.score += 1000 + Math.max(0, Math.round(500 * (1 - elapsed / 20000)));
+        const pool = [
+          {type:"points",amount:500+Math.floor(Math.random()*2501),label:"Bonus points"},
+          {type:"points",amount:1000+Math.floor(Math.random()*4001),label:"Gold bonus"},
+          {type:"shield",amount:0,label:"Shield"},
+          {type:"swap",amount:0,label:"Swap scores"},
+          {type:"take",amount:0,label:"Take 25% of points"},
+          {type:"lose",amount:300+Math.floor(Math.random()*1201),label:"Lose points"},
+          {type:"nothing",amount:0,label:"Empty chest"}
+        ];
+        player.pendingChests = Array.from({length:3},()=>({...pool[Math.floor(Math.random()*pool.length)]}));
+        this.send(ws, "answerResult", {correct:true,correctIndex:question.correctIndex,score:player.score,chestOffer:true});
+        this.send(ws, "chestOffer", {chests:[0,1,2].map(index=>({id:index,label:"Chest "+(index+1)}))});
+      } else {
+        player.incorrect++;
+        this.send(ws, "answerResult", {correct:false,correctIndex:question.correctIndex,score:player.score});
+        this.scheduleNext(room, player, 1400);
+      }
+      this.action(room, correct ? player.nickname+" answered correctly and is choosing a chest." : player.nickname+" missed a question.");
       this.broadcast(room, "scores");
+    }
+
+    if (client.role === "player" && message.type === "pickChest") {
+      const player = room.players.get(client.playerId);
+      if (!player || room.status !== "playing" || !Array.isArray(player.pendingChests) || player.pendingChests.length !== 3) return;
+      const picked = Number(message.index);
+      if (!Number.isInteger(picked) || picked < 0 || picked > 2) return;
+      const chests = player.pendingChests, reward = chests[picked];
+      const others = [...room.players.values()].filter((p) => p.id !== player.id && p.connected);
+      let outcome = reward.label;
+      if (reward.type === "points") player.score += reward.amount;
+      else if (reward.type === "lose") player.score = Math.max(0, player.score - reward.amount);
+      else if (reward.type === "swap" && others.length) {
+        const target = others[Math.floor(Math.random() * others.length)], score = player.score;
+        player.score = target.score; target.score = score; outcome = "Swapped scores with "+target.nickname;
+        this.action(room, player.nickname+" swapped scores with "+target.nickname+".");
+      } else if (reward.type === "take" && others.length) {
+        const target = others[Math.floor(Math.random() * others.length)], amount = Math.min(target.score, Math.floor(target.score * .25));
+        target.score -= amount; player.score += amount; outcome = "Took "+amount+" points from "+target.nickname;
+        this.action(room, player.nickname+" took "+amount+" points from "+target.nickname+".");
+      } else if (reward.type === "swap" || reward.type === "take") outcome = "No eligible opponent — no score change";
+      else if (reward.type === "shield") { player.shield = true; outcome = "Shield collected"; }
+      if (reward.type === "points") outcome = reward.amount+" points";
+      if (reward.type === "lose") outcome = "Lost "+reward.amount+" points";
+      player.pendingChests = null;
+      this.action(room, player.nickname+" opened chest "+(picked+1)+": "+outcome+".");
+      this.send(ws, "chestResult", {picked,score:player.score,rewards:chests.map((chest,index)=>({index,label:chest.label,amount:chest.amount,type:chest.type,picked:index===picked,result:index===picked?outcome:chest.label}))});
+      this.broadcast(room, "scores");
+      this.scheduleNext(room, player, 3500);
     }
   }
 }

@@ -710,6 +710,7 @@ function broadcast(room, type, extra = {}) {
       status: room.status,
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
+      endsAt: room.endsAt || null,
       remainingSeconds,
       questions: room.questions.map((question) => ({
         prompt: question.prompt,
@@ -942,6 +943,7 @@ wss.on('connection', (ws) => {
               status: room.status,
               questionIndex: room.questionIndex,
               durationMinutes: room.durationMinutes,
+              endsAt: room.endsAt || null,
               remainingSeconds: room.endsAt
                 ? Math.max(
                     0,

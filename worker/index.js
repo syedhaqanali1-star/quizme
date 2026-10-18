@@ -239,6 +239,7 @@ export class LiveRoom {
       status: room.status,
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
+      endsAt: room.endsAt || null,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
       players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null })),
       leaderboard: [...room.players.values()].sort((a, b) => b.score - a.score).map((player) => ({ nickname: player.nickname, score: player.score })),
@@ -368,7 +369,7 @@ export class LiveRoom {
           const activeRoom = this.rooms.get(pin);
           if (!activeRoom || activeRoom.status !== "playing") { if (activeRoom?.timerInterval) clearInterval(activeRoom.timerInterval); return; }
           if (Date.now() >= activeRoom.endsAt) { this.finishRoom(activeRoom); return; }
-          const payload = JSON.stringify({ type: "timer", remainingSeconds: Math.max(0, Math.ceil((activeRoom.endsAt - Date.now()) / 1000)) });
+          const payload = JSON.stringify({ type: "timer", endsAt: activeRoom.endsAt, remainingSeconds: Math.max(0, Math.ceil((activeRoom.endsAt - Date.now()) / 1000)) });
           for (const player of activeRoom.players.values()) { try { if (player.ws?.readyState === WebSocket.OPEN) player.ws.send(payload); } catch {} }
           try { if (activeRoom.hostWs?.readyState === WebSocket.OPEN) activeRoom.hostWs.send(payload); } catch {}
         }, 1000);

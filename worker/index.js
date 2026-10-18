@@ -285,6 +285,8 @@ export class LiveRoom {
   finishRoom(room) {
     if (!room || room.status !== "playing") return;
     room.status = "finished";
+    if (room.timerInterval) clearInterval(room.timerInterval);
+    room.timerInterval = null;
     this.action(room, "Game time is up — final scores are in.");
     this.broadcast(room, "finished");
   }
@@ -361,6 +363,13 @@ export class LiveRoom {
         for (const player of room.players.values()) this.sendQuestion(room, player);
         this.broadcast(room, "scores");
         const pin = room.pin;
+        if (room.timerInterval) clearInterval(room.timerInterval);
+        room.timerInterval = setInterval(() => {
+          const activeRoom = this.rooms.get(pin);
+          if (!activeRoom || activeRoom.status !== "playing") { if (activeRoom?.timerInterval) clearInterval(activeRoom.timerInterval); return; }
+          if (Date.now() >= activeRoom.endsAt) { this.finishRoom(activeRoom); return; }
+          this.broadcast(activeRoom, "timer");
+        }, 1000);
         setTimeout(() => { const activeRoom = this.rooms.get(pin); if (activeRoom?.status === "playing" && Date.now() >= activeRoom.endsAt) this.finishRoom(activeRoom); }, room.durationMinutes * 60000 + 100);
         return;
       }

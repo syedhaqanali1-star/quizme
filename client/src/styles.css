@@ -675,3 +675,16 @@ html[data-theme="dark"] .auth-panel{background:radial-gradient(ellipse at 100% 0
 .sidebar{height:100dvh;min-height:0;overflow:hidden}.nav-group{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:3px}.sidebar-bottom{flex:0 0 auto;margin-top:auto;padding-top:10px}.nav-group::-webkit-scrollbar{width:5px}.nav-group::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
 /* Refined Google-only login card. */
 .auth-shell-reversed{background:radial-gradient(ellipse at 10% 10%,rgba(23,175,175,.09),transparent 38%),var(--bg)}.auth-panel-left .auth-card-polished{background:var(--surface);border-color:var(--line);box-shadow:0 24px 70px rgba(16,43,50,.12)}.auth-panel-left .auth-card-polished .eyebrow{letter-spacing:1.7px}.auth-google-polished{min-height:54px;border-radius:14px}.auth-trust-row{padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}@media(max-width:900px){.sidebar{overflow-y:auto}.nav-group{overflow:visible}.sidebar-bottom{margin-top:18px}}
+
+/* Gold Quest inspired game screens */
+.host-live-dashboard{max-width:1100px;margin:auto;padding:28px;background:var(--surface);border:1px solid var(--line);border-radius:22px}
+.host-live-dashboard .host-live-layout{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.host-live-dashboard .host-live-scores,.host-action-feed{padding:18px;background:var(--bg);border:1px solid var(--line);border-radius:16px}
+.host-action-item{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);line-height:1.4}
+.action-dot{width:8px;height:8px;flex:none;margin-top:6px;border-radius:50%;background:#efbd36}
+.treasure-panel{max-width:900px;margin:24px auto;padding:30px;text-align:center;border:1px solid var(--line);border-radius:22px;background:var(--surface)}
+.treasure-chests{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.treasure-chest{display:flex;min-width:0;min-height:155px;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px 8px;border:4px solid #efc93c;outline:3px solid #d82b24;border-radius:9px;background:#d92525;color:white;box-shadow:4px 5px 0 #9b2724;cursor:pointer}
+button.treasure-chest:hover{transform:translateY(-3px);filter:brightness(1.06)}
+.chest-emoji{font-size:2.6rem}.treasure-chest small{font-size:.85rem;color:white;line-height:1.35}.revealed-chest.picked{background:#16845a;border-color:#ffdc54}
+@media(max-width:650px){.host-live-dashboard .host-live-layout{grid-template-columns:1fr}.treasure-chests{gap:7px}.treasure-chest{min-height:120px;border-width:3px;padding:9px 4px}.chest-emoji{font-size:2rem}.treasure-chest small{font-size:.72rem}}

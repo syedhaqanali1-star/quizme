@@ -140,10 +140,15 @@ async function handleApi(request, env) {
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorResponse(request, env, "Enter a valid email address.", 400);
     if (!env.RESEND_API_KEY) return errorResponse(request, env, "Email delivery is not configured. Add RESEND_API_KEY to Cloudflare Worker secrets.", 503);
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return errorResponse(request, env, "Email sign-in is not fully configured yet. Add FIREBASE_SERVICE_ACCOUNT_JSON as a Cloudflare Worker secret.", 503);
-    const id = env.EMAIL_OTP.idFromName(email);
-    const response = await env.EMAIL_OTP.get(id).fetch("https://otp.internal/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", email, apiKey: env.RESEND_API_KEY, from: env.RESEND_FROM || "Quizme <onboarding@resend.dev>", appUrl: env.PUBLIC_APP_URL || "https://quizme.webryxo.com" }) });
-    const result = await response.json().catch(() => ({}));
-    return response.ok ? json({ ok: true }, 200, headers) : errorResponse(request, env, result.error || "Could not send a verification code.", response.status);
+    try {
+      const id = env.EMAIL_OTP.idFromName(email);
+      const response = await env.EMAIL_OTP.get(id).fetch("https://otp.internal/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", email, apiKey: env.RESEND_API_KEY, from: env.RESEND_FROM || "Quizme <onboarding@resend.dev>", appUrl: env.PUBLIC_APP_URL || "https://quizme.webryxo.com" }) });
+      const result = await response.json().catch(() => ({}));
+      return response.ok ? json({ ok: true }, 200, headers) : errorResponse(request, env, result.error || "Could not send a verification code.", response.status);
+    } catch (error) {
+      console.error("Email OTP send failed:", error instanceof Error ? error.message : "Unknown Worker error");
+      return errorResponse(request, env, "The email service is temporarily unavailable. Please try again shortly.", 502);
+    }
   }
   if (url.pathname === "/api/auth/email/verify" && request.method === "POST") {
     let body; try { body = await request.json(); } catch { return errorResponse(request, env, "Enter the code from your email.", 400); }

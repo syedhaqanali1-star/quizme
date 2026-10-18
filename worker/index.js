@@ -287,7 +287,7 @@ export class LiveRoom {
     room.status = "finished";
     if (room.timerInterval) clearInterval(room.timerInterval);
     room.timerInterval = null;
-    this.action(room, "Game time is up — final scores are in.");
+    
     this.broadcast(room, "finished");
   }
 
@@ -359,7 +359,7 @@ export class LiveRoom {
       if (message.type === "start") {
         if (room.status !== "lobby") return;
         room.status = "playing"; room.questionIndex = 0; room.questionStarted = Date.now(); room.endsAt = Date.now() + room.durationMinutes * 60000;
-        this.action(room, "Game started — players are answering their own questions.");
+        
         for (const player of room.players.values()) this.sendQuestion(room, player);
         this.broadcast(room, "scores");
         const pin = room.pin;
@@ -368,7 +368,9 @@ export class LiveRoom {
           const activeRoom = this.rooms.get(pin);
           if (!activeRoom || activeRoom.status !== "playing") { if (activeRoom?.timerInterval) clearInterval(activeRoom.timerInterval); return; }
           if (Date.now() >= activeRoom.endsAt) { this.finishRoom(activeRoom); return; }
-          this.broadcast(activeRoom, "timer");
+          const payload = JSON.stringify({ type: "timer", remainingSeconds: Math.max(0, Math.ceil((activeRoom.endsAt - Date.now()) / 1000)) });
+          for (const player of activeRoom.players.values()) { try { if (player.ws?.readyState === WebSocket.OPEN) player.ws.send(payload); } catch {} }
+          try { if (activeRoom.hostWs?.readyState === WebSocket.OPEN) activeRoom.hostWs.send(payload); } catch {}
         }, 1000);
         setTimeout(() => { const activeRoom = this.rooms.get(pin); if (activeRoom?.status === "playing" && Date.now() >= activeRoom.endsAt) this.finishRoom(activeRoom); }, room.durationMinutes * 60000 + 100);
         return;
@@ -378,6 +380,15 @@ export class LiveRoom {
         this.rooms.delete(room.pin);
         return;
       }
+    }
+
+    if (client.role === "player" && message.type === "continueGame") {
+      const player = room.players.get(client.playerId);
+      if (!player || room.status !== "playing" || !player.waitingForContinue) return;
+      player.waitingForContinue = false;
+      if (room.endsAt && Date.now() >= room.endsAt) { this.finishRoom(room); return; }
+      this.sendQuestion(room, player);
+      return;
     }
 
     if (client.role === "player" && message.type === "answer") {
@@ -410,7 +421,7 @@ export class LiveRoom {
         this.send(ws, "answerResult", {correct:false,correctIndex:question.correctIndex,score:player.score});
         this.scheduleNext(room, player, 3000);
       }
-      this.action(room, correct ? player.nickname+" answered correctly and is choosing a chest." : player.nickname+" missed a question.");
+      
       this.broadcast(room, "scores");
     }
 
@@ -432,10 +443,10 @@ export class LiveRoom {
         this.action(room, player.nickname + " took " + amount + " points from " + target.nickname + ".");
       }
       const {picked,reward,chests}=pending; player.pendingReward=null; player.pendingChests=null;
-      this.action(room, player.nickname + " opened chest " + (picked+1) + ": " + outcome + ".");
+      
       this.send(ws, "chestResult", {picked,score:player.score,rewards:chests.map((chest,index)=>({index,label:chest.label,amount:chest.amount,type:chest.type,picked:index===picked,result:index===picked?outcome:chest.label}))});
       this.broadcast(room, "scores");
-      this.scheduleNext(room, player, 3500);
+      player.waitingForContinue = true;
     }
 
     if (client.role === "player" && message.type === "pickChest") {

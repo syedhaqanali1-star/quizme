@@ -293,7 +293,17 @@ export class EmailOtpState {
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + code));
         const hash = base64Url(new Uint8Array(digest));
         const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + body.apiKey, "Content-Type": "application/json" }, body: JSON.stringify({ from: body.from || "Quizme <onboarding@resend.dev>", to: [email], subject: "Your Quizme sign-in code", text: "Your Quizme verification code is " + code + ". It expires in 10 minutes. If you did not request this, you can ignore this email.", html: "<div style='font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:30px;color:#172033'><h1 style='color:#6555e8'>Your Quizme code</h1><p>Use this one-time code to sign in to Quizme:</p><div style='font-size:34px;letter-spacing:10px;font-weight:700;padding:18px 0'>" + code + "</div><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p></div>" }) });
-        if (!response.ok) return json({ error: "Resend could not deliver the code. Check your sender domain and RESEND_FROM." }, 502);
+        if (!response.ok) {
+          const resendBody = await response.json().catch(() => ({}));
+          const resendCode = String(resendBody?.name || resendBody?.error?.name || resendBody?.message || "RESEND_REQUEST_FAILED")
+            .replace(/[^A-Z0-9_]/gi, "_")
+            .replace(/_+/g, "_")
+            .slice(0, 64) || "RESEND_REQUEST_FAILED";
+          console.error("Resend OTP delivery failed:", response.status, resendCode);
+          return json({
+            error: "Resend could not deliver the code (HTTP " + response.status + ", " + resendCode + "). Check Resend Emails for the matching attempt."
+          }, 502);
+        }
         await this.state.storage.put("otpState", { codeHash: hash, codeSalt: salt, expiresAt: now + 10 * 60_000, attempts: 0 });
         await this.state.storage.put("sendRate", { lastSent: now, windowStart: now - windowStart > 60 * 60_000 ? now : windowStart, sends: sends + 1 });
         return json({ ok: true });

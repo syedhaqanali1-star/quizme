@@ -18,6 +18,8 @@ import {
   getDocs,
   setDoc,
   deleteDoc,
+  getDoc,
+  runTransaction,
   serverTimestamp,
   type DocumentData,
 } from "firebase/firestore";
@@ -102,6 +104,55 @@ export async function saveCloudSet(
 
 export async function deleteCloudSet(uid: string, setId: string) {
   await deleteDoc(doc(db, "users", uid, "studySets", setId));
+}
+
+export type StudyStreak = {
+  current: number;
+  best: number;
+  lastStudyDate: string | null;
+};
+
+function studyStreakDoc(uid: string) {
+  if (!uid) throw new Error("Sign in before saving your study streak.");
+  return doc(db, "users", uid, "progress", "studyStreak");
+}
+
+export async function loadStudyStreak(uid: string): Promise<StudyStreak> {
+  const snapshot = await getDoc(studyStreakDoc(uid));
+  if (!snapshot.exists()) return { current: 0, best: 0, lastStudyDate: null };
+  const data = snapshot.data();
+  return {
+    current: Number.isSafeInteger(data.current) && data.current > 0 ? data.current : 0,
+    best: Number.isSafeInteger(data.best) && data.best > 0 ? data.best : 0,
+    lastStudyDate: typeof data.lastStudyDate === "string" ? data.lastStudyDate : null,
+  };
+}
+
+function calendarDayNumber(dateKey: string): number {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return Date.UTC(year, month - 1, day) / 86_400_000;
+}
+
+export async function recordStudyActivity(uid: string, dateKey: string): Promise<StudyStreak> {
+  const reference = studyStreakDoc(uid);
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(reference);
+    const data = snapshot.exists() ? snapshot.data() : {};
+    const current = Number.isSafeInteger(data.current) && data.current > 0 ? data.current : 0;
+    const best = Number.isSafeInteger(data.best) && data.best > 0 ? data.best : 0;
+    const lastStudyDate = typeof data.lastStudyDate === "string" ? data.lastStudyDate : null;
+
+    if (lastStudyDate === dateKey) return { current, best, lastStudyDate };
+
+    const continuesStreak = lastStudyDate && calendarDayNumber(dateKey) - calendarDayNumber(lastStudyDate) === 1;
+    const next = {
+      current: continuesStreak ? current + 1 : 1,
+      best: Math.max(best, continuesStreak ? current + 1 : 1),
+      lastStudyDate: dateKey,
+    };
+    transaction.set(reference, { ...next, updatedAt: Date.now(), serverUpdatedAt: serverTimestamp() });
+    return next;
+  });
 }
 
 

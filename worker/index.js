@@ -399,7 +399,7 @@ export class LiveRoom {
       } else {
         player.incorrect++;
         this.send(ws, "answerResult", {correct:false,correctIndex:question.correctIndex,score:player.score});
-        this.scheduleNext(room, player, 1400);
+        this.scheduleNext(room, player, 3000);
       }
       this.action(room, correct ? player.nickname+" answered correctly and is choosing a chest." : player.nickname+" missed a question.");
       this.broadcast(room, "scores");

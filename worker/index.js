@@ -477,7 +477,7 @@ export class LiveRoom {
       if (reward.type === "points") outcome = reward.amount+" points";
       if (reward.type === "lose") outcome = "Lost "+reward.amount+" points";
       player.pendingChests = null;
-      this.action(room, player.nickname+" opened chest "+(picked+1)+": "+outcome+".");
+
       this.send(ws, "chestResult", {picked,score:player.score,rewards:chests.map((chest,index)=>({index,label:chest.label,amount:chest.amount,type:chest.type,picked:index===picked,result:index===picked?outcome:chest.label}))});
       this.broadcast(room, "scores");
       this.scheduleNext(room, player, 3500);

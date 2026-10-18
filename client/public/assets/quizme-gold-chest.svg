@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260">
+<defs><linearGradient id="gold" x1="0" y1="0" x2="0.9" y2="1"><stop stop-color="#fff7a8"/><stop offset=".25" stop-color="#ffca22"/><stop offset=".58" stop-color="#ff9d00"/><stop offset="1" stop-color="#b85a00"/></linearGradient><linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#9b5427"/><stop offset=".45" stop-color="#5a2918"/><stop offset="1" stop-color="#32140e"/></linearGradient><filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<g filter="url(#glow)" stroke="#ffdf4c" stroke-width="3" stroke-linejoin="round">
+<path fill="url(#wood)" d="M42 84 Q43 38 82 35 H238 Q277 38 278 84 V211 H42Z"/>
+<path fill="url(#gold)" d="M31 83 Q32 27 78 22 H242 Q288 27 289 83 L269 101 H51Z"/>
+<path fill="url(#wood)" d="M48 83 H272 V204 H48Z" stroke="#d77b0b" stroke-width="7"/>
+<path d="M49 113 H271 M49 145 H271 M49 177 H271" stroke="#b97838" stroke-width="3" opacity=".8"/>
+<path fill="url(#gold)" d="M27 78 H66 V221 H27 Q18 221 18 211 V91 Q18 78 27 78Z M254 78 H293 Q302 78 302 91 V211 Q302 221 293 221 H254Z"/>
+<path fill="url(#gold)" d="M18 91 H302 V119 H18Z M18 193 H302 V222 H18Z"/>
+<path fill="url(#gold)" d="M124 94 H196 V164 H124Z"/>
+<path fill="#fff0a0" d="M136 100 H184 V107 H136Z" stroke="none"/>
+<path fill="#5a260d" d="M153 126 A8 8 0 1 1 169 126 V142 H153Z" stroke="#fff0a0" stroke-width="2"/>
+<g fill="#fff0a0" stroke="#d17a00" stroke-width="2"><circle cx="42" cy="99" r="5"/><circle cx="278" cy="99" r="5"/><circle cx="42" cy="207" r="5"/><circle cx="278" cy="207" r="5"/></g>
+</g></svg>

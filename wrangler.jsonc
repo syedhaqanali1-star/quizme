@@ -16,7 +16,9 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "LIVE_ROOMS", "class_name": "LiveRoom" }
+      { "name": "LIVE_ROOMS", "class_name": "LiveRoom" },
+      { "name": "WELCOME_EMAILS", "class_name": "WelcomeEmailState" },
+      { "name": "EMAIL_OTP", "class_name": "EmailOtpState" }
     ]
   },
   "migrations": [

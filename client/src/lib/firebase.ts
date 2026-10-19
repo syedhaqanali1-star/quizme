@@ -20,6 +20,7 @@ import {
   deleteDoc,
   getDoc,
   runTransaction,
+  writeBatch,
   serverTimestamp,
   type DocumentData,
 } from "firebase/firestore";
@@ -159,6 +160,8 @@ export async function recordStudyActivity(uid: string, dateKey: string): Promise
 export type LearningSpace = {
   id: string;
   title: string;
+  age?: number;
+  readAloud?: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -186,10 +189,10 @@ export async function loadLearningSpaces(uid: string): Promise<LearningSpace[]> 
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export async function createLearningSpace(uid: string, title: string): Promise<LearningSpace> {
+export async function createLearningSpace(uid: string, title: string, age: number, readAloud: boolean): Promise<LearningSpace> {
   const id = crypto.randomUUID();
   const now = Date.now();
-  const space: LearningSpace = { id, title: title.trim().slice(0, 80), createdAt: now, updatedAt: now };
+  const space: LearningSpace = { id, title: title.trim().slice(0, 80), age, readAloud, createdAt: now, updatedAt: now };
   await setDoc(doc(db, "users", uid, "learningSpaces", id), { ...space, serverUpdatedAt: serverTimestamp() });
   return space;
 }
@@ -216,5 +219,11 @@ export async function saveLearningMessage(uid: string, spaceId: string, message:
 }
 
 export async function deleteLearningSpace(uid: string, spaceId: string): Promise<void> {
+  const messages = await getDocs(learningMessagesFor(uid, spaceId));
+  for (let offset = 0; offset < messages.docs.length; offset += 450) {
+    const batch = writeBatch(db);
+    messages.docs.slice(offset, offset + 450).forEach((message) => batch.delete(message.ref));
+    await batch.commit();
+  }
   await deleteDoc(doc(db, "users", uid, "learningSpaces", spaceId));
 }

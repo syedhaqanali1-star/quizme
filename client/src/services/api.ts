@@ -55,8 +55,41 @@ export async function generateStudySet(
 }
 
 export async function generateFromImage(file: File, title: string) {
+  const maxSourceSize = 500 * 1024 * 1024;
+  if (file.size > maxSourceSize) throw new Error("Images must be 500 MB or smaller.");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    throw new Error("Upload a JPG, PNG, or WEBP image.");
+  }
+  if (typeof createImageBitmap !== "function") {
+    throw new Error("This browser cannot resize large images. Try a current version of Chrome, Edge, or Safari.");
+  }
+
+  // Large source images are downscaled on-device so the API and vision model
+  // receive a small, predictable payload instead of hundreds of megabytes.
+  const bitmap = await createImageBitmap(file, {
+    resizeWidth: 2048,
+    resizeHeight: 2048,
+    resizeQuality: "high",
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    bitmap.close();
+    throw new Error("This browser could not prepare the image. Try a smaller JPG or PNG.");
+  }
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const compressed = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+  canvas.width = 0;
+  canvas.height = 0;
+  if (!compressed) throw new Error("This browser could not compress the image. Try a JPG or PNG.");
+  if (compressed.size > 7 * 1024 * 1024) throw new Error("This image is still too large after compression. Try cropping it or using a smaller image.");
+  const upload = new File([compressed], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+
   const form = new FormData();
-  form.append("file", file);
+  form.append("file", upload);
   form.append("title", title);
 
   const headers = await authorizationHeaders();

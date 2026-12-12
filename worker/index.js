@@ -102,99 +102,24 @@ async function handleApi(request, env) {
   const headers = corsHeaders(request, env);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if ((url.pathname === "/health" || url.pathname === "/api/health") && request.method === "GET") {
-    return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.NVIDIA_API_KEY || env.GEMINI_API_KEY), liveGames: "Durable Object" }, 200, headers);
+    return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.GEMINI_API_KEY || env.NVIDIA_API_KEY), liveGames: "Durable Object" }, 200, headers);
   }
-
-  const adminConfigPath = url.pathname === "/api/admin/ai-config";\n  if (request.method !== "POST" && !(adminConfigPath && (request.method === "GET" || request.method === "PUT"))) return errorResponse(request, env, "Not found.", 404);
-
+  const adminConfigPath = url.pathname === "/api/admin/ai-config";
+  const aiPath = url.pathname.startsWith("/api/ai/");
+  if (!adminConfigPath && !aiPath) return errorResponse(request, env, "Not found.", 404);
+  if (request.method !== "POST" && !(adminConfigPath && (request.method === "GET" || request.method === "PUT"))) return errorResponse(request, env, "Not found.", 404);
   let user;
   try {
-\n    if (adminConfigPath || url.pathname.startsWith("/api/ai/")) return await gatewayRequest(request, env, user, url.pathname);    user = await verifyFirebaseUser(request, env);
+    user = await verifyFirebaseUser(request, env);
   } catch (error) {
     return errorResponse(request, env, error.message || "Authentication failed.", error.status || 401);
   }
-
   try {
-    if (url.pathname === "/api/ai/generate") {
-      const body = await request.json();
-      const text = String(body.text || "").trim();
-      const title = String(body.title || "Study set").trim().slice(0, 120);
-      const instruction = String(body.instruction || "Make useful flashcards from this material.").slice(0, 1000);
-      if (text.length < 5) return errorResponse(request, env, "Paste a little more study material first.", 400);
-      if (text.length > 25000) return errorResponse(request, env, "Please keep source text under 25,000 characters.", 413);
-      const prompt = `Create accurate educational flashcards using ONLY the supplied source where possible. Return valid JSON with shape {"cards":[{"term":"...","definition":"...","example":"..."}]}. Generate 4-40 cards depending on material, never invent facts, combine duplicates, preserve language/terminology. User instruction: ${instruction}\nTitle: ${title}\nSOURCE:\n${text}`;
-      let raw = await callNvidia(env, [
-        { role: "system", content: "You are Quizme, a careful study-material organizer. Return only valid JSON." },
-        { role: "user", content: prompt },
-      ]);
-      let cards;
-      try { cards = parseCards(raw); }
-      catch {
-        raw = await callNvidia(env, [
-          { role: "system", content: 'Repair the following into valid JSON shaped as {"cards":[{"term":"","definition":"","example":""}]}. Keep only valid flashcards and do not add facts.' },
-          { role: "user", content: raw },
-        ]);
-        cards = parseCards(raw);
-      }
-      if (!cards.length) throw new Error("No usable flashcards were found. Try adding clearer source material.");
-      return json({ title, cards, generatedFor: user.uid }, 200, headers);
-    }
-
-    if (url.pathname === "/api/ai/assistant") {
-      const body = await request.json();
-      const question = String(body.question || "").slice(0, 1500);
-      const cards = Array.isArray(body.cards) ? body.cards.slice(0, 100) : [];
-      if (!question.trim()) return errorResponse(request, env, "Type a question first.", 400);
-      const answer = await callNvidia(env, [
-        { role: "system", content: "You are Quizme AI, a friendly educational tutor. Explain clearly, stay grounded in supplied study material, and say when it does not contain enough information." },
-        { role: "user", content: `STUDY MATERIAL:\n${cards.map((card) => `${String(card.term).slice(0, 300)} — ${String(card.definition).slice(0, 600)}`).join("\n")}\n\nStudent asks: ${question}` },
-      ], false);
-      return json({ answer }, 200, headers);
-    }
-
-    if (url.pathname === "/api/ai/image") {
-      const form = await request.formData();
-      const file = form.get("file");
-      if (!file || typeof file.arrayBuffer !== "function") return errorResponse(request, env, "Choose an image or supported document first.", 400);
-      if (file.size > 8 * 1024 * 1024) return errorResponse(request, env, "Files must be 8 MB or smaller.", 413);
-      const allowed = ["image/jpeg", "image/png", "image/webp", "text/plain", "application/pdf"];
-      if (!allowed.includes(file.type)) return errorResponse(request, env, "Unsupported file type. Use JPG, PNG, WEBP, TXT or PDF.", 415);
-      const title = String(form.get("title") || "Study set").slice(0, 120);
-      if (file.type === "text/plain") {
-        const extracted = (await file.text()).slice(0, 25000);
-        const raw = await callNvidia(env, [
-          { role: "system", content: "You are Quizme. Return only JSON flashcards based on supplied text." },
-          { role: "user", content: `Extract educational content into JSON {"cards":[{"term":"...","definition":"...","example":"..."}]}.\n${extracted}` },
-        ]);
-        const cards = parseCards(raw);
-        if (!cards.length) throw new Error("No usable cards found. Try a clearer file or paste the text.");
-        return json({ title, cards }, 200, headers);
-      }
-      if (file.type === "application/pdf") {
-        return errorResponse(request, env, "PDF extraction is not available in this Cloudflare version yet. Export the page as an image or copy its text into Quizme for now.", 415);
-      }
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      const base64 = btoa(binary);
-      const raw = await callNvidia(env, [
-        { role: "system", content: "You are an accurate OCR and study-card assistant. Return only JSON." },
-        { role: "user", content: [
-          { type: "text", text: 'Read this educational image and extract useful flashcards. Return JSON {"cards":[{"term":"...","definition":"...","example":"..."}]}. Preserve exact spellings and meanings; do not guess illegible text. Aim for 4-40 cards.' },
-          { type: "image_url", image_url: { url: `data:${file.type};base64,${base64}` } },
-        ] },
-      ]);
-      const cards = parseCards(raw);
-      if (!cards.length) throw new Error("No usable cards found. Try a clearer image or paste the text.");
-      return json({ title, cards }, 200, headers);
-    }
-
-    return errorResponse(request, env, "Not found.", 404);
+    return await gatewayRequest(request, env, user, url.pathname);
   } catch (error) {
-    return errorResponse(request, env, error.message || "The request failed.", error.status || 502);
+    return errorResponse(request, env, error.message || "AI request failed.", error.status || 502);
   }
 }
-
 
 export class LiveRoom {
   constructor(state, env) {

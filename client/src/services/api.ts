@@ -3,6 +3,24 @@ import { auth } from "../lib/firebase";
 // Cloudflare serves the frontend and API from the same origin.
 const API = "/api";
 
+export type AiFeature =
+  | "flashcardGeneration" | "quizGeneration" | "notesSummarization" | "pdfUnderstanding"
+  | "imageToStudyMaterial" | "generalStudyAssistant" | "difficultExplanations"
+  | "complexMathReasoning" | "advancedProblemSolving" | "geminiFailureFallback";
+export type AiAdminConfig = {
+  models: Record<AiFeature, { provider: "gemini" | "nvidia"; model: string }>;
+  providers: Record<"gemini" | "nvidia", { enabled: boolean; baseUrl: string }>;
+  dailyUserLimit: number;
+  maxConcurrent: number;
+  maxQueue: number;
+  cacheTtlSeconds: number;
+};
+export type AiAdminSnapshot = {
+  config: AiAdminConfig;
+  providers: { geminiConfigured: boolean; nvidiaConfigured: boolean };
+  usage: Record<"gemini" | "nvidia", { requests: number; rateLimits: number }>;
+};
+
 // Keep legacy tokens available for compatibility, but prefer Firebase ID tokens
 // whenever a Google-authenticated Firebase user is present.
 export function getToken() {
@@ -54,9 +72,45 @@ export async function generateStudySet(
   );
 }
 
+export async function generateQuiz(text: string, title: string) {
+  return api<{ questions: { question: string; choices: string[]; answerIndex: number; explanation?: string }[] }>(
+    "/ai/quiz",
+    { method: "POST", body: JSON.stringify({ text, title }) },
+  );
+}
+
+export async function summarizeNotes(text: string) {
+  return api<{ summary: string }>("/ai/summarize", {
+    method: "POST",
+    body: JSON.stringify({ text }),
+  });
+}
+
+export async function loadAiAdminConfig() {
+  return api<AiAdminSnapshot>("/admin/ai-config");
+}
+
+export async function saveAiAdminConfig(config: AiAdminConfig) {
+  return api<{ config: AiAdminConfig; saved: boolean }>("/admin/ai-config", {
+    method: "PUT",
+    body: JSON.stringify(config),
+  });
+}
+
 export async function generateFromImage(file: File, title: string) {
   const maxSourceSize = 500 * 1024 * 1024;
   if (file.size > maxSourceSize) throw new Error("Images must be 500 MB or smaller.");
+  if (file.type === "application/pdf") {
+    if (file.size > 8 * 1024 * 1024) throw new Error("PDFs must be 8 MB or smaller.");
+    const form = new FormData();
+    form.append("file", file);
+    form.append("title", title);
+    const headers = await authorizationHeaders();
+    const response = await fetch(`${API}/ai/image`, { method: "POST", headers, body: form });
+    const data = await response.json().catch(() => ({ error: "Unexpected server response" }));
+    if (!response.ok) throw new Error(data.error || "PDF processing failed");
+    return data as { title: string; cards: { term: string; definition: string; example?: string }[] };
+  }
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     throw new Error("Upload a JPG, PNG, or WEBP image.");
   }

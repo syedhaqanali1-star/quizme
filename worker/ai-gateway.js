@@ -280,9 +280,22 @@ export class AiGateway {
     if (!generated.length) throw new Error("No usable flashcards were found. Try clearer source material.");
     return { title, cards: generated };
   }
+  async pruneExpiredCache() {
+    const limit = 100;
+    const cursor = await this.state.storage.get("system:cacheCursor");
+    const page = await this.state.storage.list({ prefix: "cache:", limit, ...(cursor ? { startAfter: cursor } : {}) });
+    const expired = [];
+    let lastKey = "";
+    for (const [key, value] of page) {
+      lastKey = key;
+      if (!value || value.expiresAt <= Date.now()) expired.push(key);
+    }
+    if (expired.length) await this.state.storage.delete(expired);
+    await this.state.storage.put("system:cacheCursor", page.size === limit ? lastKey : "");
+  }
   async run(payload) {
     if (!payload.uid) return response({ error: "Please sign in to continue." }, 401);
-    const feature = this.featureFor(payload.pathname, payload.body || {});
+    await this.pruneExpiredCache();\n    const feature = this.featureFor(payload.pathname, payload.body || {});
     if (!["flashcardGeneration", "imageToStudyMaterial", "pdfUnderstanding", "notesSummarization", "quizGeneration", "generalStudyAssistant", "difficultExplanations", "complexMathReasoning", "advancedProblemSolving"].includes(feature)) return response({ error: "Not found." }, 404);
     const config = configWith(await this.state.storage.get("config"));
     const body = payload.body || {};

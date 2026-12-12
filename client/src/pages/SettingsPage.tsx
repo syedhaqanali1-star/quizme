@@ -1,16 +1,17 @@
 import type { ReactNode } from "react";
-import { LogOut, Moon, Sun } from "lucide-react";
+import { Check, LogOut, Monitor, Moon, Sun } from "lucide-react";
 import type { User } from "../types";
+import type { ThemeMode } from "../theme";
 
 type Props = {
   user: User;
-  dark: boolean;
-  onThemeChange: (dark: boolean) => void;
+  theme: ThemeMode;
+  onThemeChange: (theme: ThemeMode) => void;
   onSignOut: () => void;
   children?: ReactNode;
 };
 
-export function SettingsPage({ user, dark, onThemeChange, onSignOut, children }: Props) {
+export function SettingsPage({ user, theme, onThemeChange, onSignOut, children }: Props) {
   return (
     <>
       <section className="settings-page-heading">
@@ -18,9 +19,18 @@ export function SettingsPage({ user, dark, onThemeChange, onSignOut, children }:
       </section>
       <div className="settings-layout">
         <section className="panel settings-section">
-          <h3>Appearance</h3><p className="muted">Choose the look that feels right for you.</p>
-          <button className="setting-row" onClick={() => onThemeChange(false)}><span className="setting-icon"><Sun/></span><span><b>Light theme</b><small>Bright, calm, and focused.</small></span><span className={`radio-dot ${!dark ? "on" : ""}`}/></button>
-          <button className="setting-row" onClick={() => onThemeChange(true)}><span className="setting-icon"><Moon/></span><span><b>Dark theme</b><small>Easy on the eyes in low light.</small></span><span className={`radio-dot ${dark ? "on" : ""}`}/></button>
+          <h3>Appearance</h3><p className="muted">Choose how Quizme looks on this device.</p>
+          {([
+            ["light", "Light", "A bright, clear study space.", Sun],
+            ["dark", "Dark", "A softer look for low light.", Moon],
+            ["system", "System", "Follow your device setting.", Monitor],
+          ] as const).map(([value, label, description, Icon]) => (
+            <button key={value} className="setting-row" aria-pressed={theme === value} onClick={() => onThemeChange(value)}>
+              <span className="setting-icon"><Icon/></span>
+              <span><b>{label}</b><small>{description}</small></span>
+              <span className={`radio-dot ${theme === value ? "on" : ""}`}>{theme === value && <Check size={11}/>}</span>
+            </button>
+          ))}
         </section>
         <section className="panel settings-section">
           <h3>Account</h3><p className="muted">Your account details and sign-in.</p>

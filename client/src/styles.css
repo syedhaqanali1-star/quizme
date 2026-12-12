@@ -792,3 +792,130 @@ button.treasure-chest:hover{transform:translateY(-3px);filter:brightness(1.06)}
 .settings-page-heading p{margin:0}
 @media(max-width:850px){.signin-page{padding:21px 20px}.signin-header{margin-bottom:25px}.signin-grid{grid-template-columns:1fr;gap:25px}.signin-story{max-width:620px}.signin-story h1{font-size:clamp(54px,12vw,84px);margin:18px 0 12px}.signin-lede{font-size:13px}.signin-art-card{min-height:190px;margin-top:23px}.signin-form-column{max-width:620px;justify-self:center}.signin-form-card{padding:25px}.signin-footer{margin-top:17px}}
 @media(max-width:520px){.signin-page{padding:17px 16px}.signin-header{margin-bottom:24px}.signin-logo{font-size:16px}.signin-logo img{width:32px;height:32px}.signin-header-note{font-size:8px}.signin-story h1{font-size:54px}.signin-art-card{min-height:160px;padding:15px}.signin-art-caption b{font-size:16px}.signin-feature-list{gap:10px 15px;font-size:9px}.signin-form-card{padding:22px 19px}.signin-form-card h2{font-size:27px}.signin-footer{gap:12px;font-size:8px}}
+
+/* Arctic Blue design tokens. These values intentionally override legacy palette rules above. */
+:root,
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F5F9FF;
+  --surface: #FFFFFF;
+  --surface-2: #EDF4FF;
+  --surface-elevated: #F8FBFF;
+  --text: #172B4D;
+  --body-text: #64748B;
+  --muted: #94A3B8;
+  --line: #DCE7F5;
+  --brand: #2563EB;
+  --brand-dark: #1D4ED8;
+  --brand-soft: #DBEAFE;
+  --teal: #38BDF8;
+  --lime: #EAB308;
+  --midnight: #0B1220;
+  --dark-surface: #151F32;
+  --dark-surface-2: #1C2D49;
+  --dark-border: #263750;
+  --input-bg: #F1F6FD;
+  --focus: #60A5FA;
+  --progress: #3B82F6;
+  --assistant-accent: #38BDF8;
+  --success: #22C55E;
+  --warning: #F59E0B;
+  --error: #EF4444;
+  --info: #38BDF8;
+  --streak: #F97316;
+  --achievement: #EAB308;
+  --shadow: 0 12px 34px rgba(37,99,235,.08);
+  --radius: 18px;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0B1220;
+  --surface: #151F32;
+  --surface-2: #101A2B;
+  --surface-elevated: #1C2D49;
+  --text: #F1F5F9;
+  --body-text: #A7B7CE;
+  --muted: #718096;
+  --line: #263750;
+  --brand: #3B82F6;
+  --brand-dark: #2563EB;
+  --brand-soft: #1E3A5F;
+  --teal: #38BDF8;
+  --lime: #EAB308;
+  --midnight: #0B1220;
+  --dark-surface: #151F32;
+  --dark-surface-2: #1C2D49;
+  --dark-border: #263750;
+  --input-bg: #17243A;
+  --focus: #60A5FA;
+  --progress: #3B82F6;
+  --assistant-accent: #38BDF8;
+  --success: #22C55E;
+  --warning: #F59E0B;
+  --error: #EF4444;
+  --info: #38BDF8;
+  --streak: #F97316;
+  --achievement: #EAB308;
+  --shadow: 0 16px 42px rgba(0,0,0,.27);
+}
+html, body, #root, .app { background: var(--bg); color: var(--text); transition: background-color .2s ease, color .2s ease; }
+body { color: var(--body-text); }
+h1,h2,h3,strong { color: var(--text); }
+.sidebar,.topbar,.panel,.set-card,.stat-card,.practice-panel,.flashcard,.settings-section,.account-menu,.search-box,.field,.modal,.quick-card,.assistant-chat,.learn-room,.learn-create {
+  background-color: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.nav-label,.breadcrumb,.search-box,.muted,.user-meta small { color: var(--muted); }
+.nav-item { color: var(--body-text); }
+.nav-item:hover { background: var(--surface-2); color: var(--text); }
+.nav-item.active,.mode-tabs button.selected { color: var(--brand); background: var(--brand-soft); }
+.field,.search-box input,.search-box,.learn-chat-compose textarea,.chat-compose input {
+  background: var(--input-bg);
+  border-color: var(--line);
+  color: var(--text);
+}
+input::placeholder,textarea::placeholder { color: var(--muted); opacity: 1; }
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible {
+  outline: 3px solid var(--focus) !important;
+  outline-offset: 2px;
+}
+.btn.primary,.hero-create-btn { background: linear-gradient(135deg,var(--brand),var(--brand-dark)); color: #FFFFFF; border-color: transparent; }
+.btn.primary:hover,.hero-create-btn:hover { background: var(--brand-dark); }
+.btn.secondary,.icon-btn,.text-button { color: var(--brand); border-color: var(--line); }
+.progress-track,.wide-progress,.flash-progress,.quiz-progress { background-color: var(--surface-2); }
+.progress-track i,.wide-progress i,.flash-progress i,.quiz-progress i { background: var(--progress); }
+.flashcard { background: var(--surface); color: var(--text); }
+.flashcard.flipped { background: var(--surface-elevated); }
+.ai-avatar,.assistant-orb,.assistant-intro .assistant-orb,.ai-admin-panel .setting-icon { color: var(--assistant-accent); }
+.success,.good,.feedback.good,.correct { color: var(--success); }
+.warning,.feedback.warning { color: var(--warning); }
+.error,.error-box,.feedback.bad,.incorrect { color: var(--error); }
+.info,.information { color: var(--info); }
+.streak-icon,.streak-badge { color: var(--streak); }
+.achievement,.achievement-icon { color: var(--achievement); }
+.toast { background: var(--surface-elevated); color: var(--text); border: 1px solid var(--line); }
+.auth-shell,.auth-panel,.auth-card,.auth-art { background: var(--bg); color: var(--text); }
+.signin-page { background: var(--bg); color: var(--text); }
+.signin-header-note,.signin-lede,.signin-feature-list,.signin-note { color: var(--body-text); }
+.signin-logo,.signin-story h1,.signin-form-card h2 { color: var(--text); }
+.signin-story h1 em,.signin-kicker>span,.signin-art-top span:last-child,.signin-art-caption b,.signin-feature-list svg,.signin-form-eyebrow,.signin-trust svg { color: var(--assistant-accent); }
+.signin-art-card { border-color: var(--line); background: radial-gradient(ellipse at 78% 35%,color-mix(in srgb,var(--assistant-accent) 14%,transparent),transparent 42%),linear-gradient(140deg,var(--surface-elevated),var(--surface-2)); }
+.signin-art-card:after { border-color: color-mix(in srgb,var(--brand) 22%,transparent); box-shadow: 0 0 0 20px color-mix(in srgb,var(--brand) 4%,transparent),0 0 0 44px color-mix(in srgb,var(--brand) 3%,transparent); }
+.signin-art-caption span,.signin-art-top { color: var(--muted); }
+.signin-orb { background: linear-gradient(145deg,var(--brand),var(--assistant-accent)); color: #FFFFFF; }
+.signin-form-card { border-color: var(--line); background: var(--surface); box-shadow: var(--shadow); }
+.signin-google-button { border-color: var(--line); background: var(--surface-2); color: var(--text); }
+.signin-google-button .google-mark { color: var(--brand); background: var(--surface-elevated); }
+.signin-divider { color: var(--muted); }
+.signin-divider:before,.signin-divider:after,.signin-footer { border-color: var(--line); }
+.signin-trust,.signin-live-button { color: var(--body-text); }
+.signin-live-button { background: var(--surface-elevated); border-color: var(--line); }
+.signin-legal,.signin-footer { color: var(--muted); }
+.signin-legal a,.signin-footer b { color: var(--brand); }
+.treasure-chest { border-color: var(--brand); outline-color: var(--assistant-accent); background: linear-gradient(145deg,var(--brand),var(--brand-dark)); box-shadow: 0 0 0 2px var(--brand-soft) inset,0 8px 0 color-mix(in srgb,var(--brand-dark) 75%,#000),0 14px 24px #0002; }
+.treasure-chest b,.treasure-chest small { color: #FFFFFF; text-shadow: none; }
+.target-player-card { border-color: var(--brand); background: linear-gradient(135deg,var(--brand),var(--brand-dark)); box-shadow: 0 4px 0 color-mix(in srgb,var(--brand-dark) 75%,#000); }
+.target-rank { background: var(--brand-soft); color: var(--text); }
+.gold-chest-art { filter: drop-shadow(0 8px 10px color-mix(in srgb,var(--assistant-accent) 25%,transparent)); }

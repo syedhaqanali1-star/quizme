@@ -238,7 +238,7 @@ export class LiveRoom {
     return room;
   }
 
-  roomView(room) {
+  roomView(room, includeResults = false) {
     return {
       pin: room.pin,
       status: room.status,
@@ -247,17 +247,33 @@ export class LiveRoom {
       endsAt: room.endsAt || null,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
       players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null })),
-      leaderboard: [...room.players.values()].sort((a, b) => b.score - a.score).map((player) => ({ nickname: player.nickname, score: player.score })),
+      leaderboard: [...room.players.values()].sort((a, b) => b.score - a.score).map((player) => ({
+        nickname: player.nickname, score: player.score,
+        ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0 } : {}),
+      })),
+      ...(includeResults ? {
+        questionStats: room.questions.map((question) => {
+          const stat = room.questionStats?.[question.id] || { attempts: 0, correct: 0, totalTime: 0 };
+          return { id: question.id, prompt: question.prompt, attempts: stat.attempts, correct: stat.correct, accuracy: stat.attempts ? Math.round(stat.correct / stat.attempts * 100) : 0, averageTimeMs: stat.attempts ? Math.round(stat.totalTime / stat.attempts) : 0 };
+        }),
+        classSummary: (() => {
+          const players = [...room.players.values()];
+          const answered = players.reduce((sum, player) => sum + (player.correct || 0) + (player.incorrect || 0), 0);
+          const correct = players.reduce((sum, player) => sum + (player.correct || 0), 0);
+          return { studentCount: players.length, totalAnswers: answered, averageAccuracy: answered ? Math.round(correct / answered * 100) : 0, averageScore: players.length ? Math.round(players.reduce((sum, player) => sum + player.score, 0) / players.length) : 0 };
+        })(),
+      } : {}),
       actions: (room.actions || []).slice(-30),
     };
   }
 
   broadcast(room, type, extra = {}) {
-    const payload = JSON.stringify({ type, ...extra, room: this.roomView(room) });
+    const hostPayload = JSON.stringify({ type, ...extra, room: this.roomView(room, type === "finished") });
+    const playerPayload = type === "finished" ? JSON.stringify({ type, ...extra, room: this.roomView(room, false) }) : hostPayload;
     for (const player of room.players.values()) {
-      try { if (player.ws?.readyState === WebSocket.OPEN) player.ws.send(payload); } catch {}
+      try { if (player.ws?.readyState === WebSocket.OPEN) player.ws.send(playerPayload); } catch {}
     }
-    try { if (room.hostWs?.readyState === WebSocket.OPEN) room.hostWs.send(payload); } catch {}
+    try { if (room.hostWs?.readyState === WebSocket.OPEN) room.hostWs.send(hostPayload); } catch {}
   }
 
 
@@ -272,7 +288,7 @@ export class LiveRoom {
     const source = room.questions[Math.floor(Math.random() * room.questions.length)];
     const correctText = source.choices[source.correctIndex];
     const choices = source.choices.map((text) => ({ text, correct: text === correctText })).sort(() => Math.random() - 0.5);
-    player.activeQuestion = { prompt: source.prompt, choices: choices.map((choice) => choice.text), correctIndex: choices.findIndex((choice) => choice.correct) };
+    player.activeQuestion = { questionId: source.id, prompt: source.prompt, choices: choices.map((choice) => choice.text), correctIndex: choices.findIndex((choice) => choice.correct) };
     player.answer = null;
     player.questionStarted = Date.now();
     player.questionCount = (player.questionCount || 0) + 1;
@@ -326,13 +342,14 @@ export class LiveRoom {
       if (!Number.isFinite(duration) || duration < 1 || duration > 180) return this.send(ws, "error", { message: "Game duration must be between 1 and 180 minutes." });
       let pin;
       do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (this.rooms.has(pin));
-      const questions = message.questions.slice(0, 50).map((question) => ({
+      const questions = message.questions.slice(0, 50).map((question, index) => ({
+        id: index,
         prompt: String(question.prompt || "").slice(0, 500),
         choices: Array.isArray(question.choices) ? question.choices.slice(0, 4).map((choice) => String(choice).slice(0, 300)) : [],
         correctIndex: Math.max(0, Math.min(3, Number(question.correctIndex) || 0)),
       })).filter((question) => question.prompt && question.choices.length === 4);
       if (!questions.length) return this.send(ws, "error", { message: "Questions must have four answer choices." });
-      const room = { pin, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [] };
+      const room = { pin, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
       this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });
@@ -407,6 +424,8 @@ export class LiveRoom {
       const elapsed = Math.max(0, Date.now() - (player.questionStarted || Date.now()));
       player.answer = answer; player.totalTime += elapsed;
       const correct = answer === question.correctIndex;
+      const questionStat = room.questionStats?.[question.questionId];
+      if (questionStat) { questionStat.attempts++; questionStat.totalTime += elapsed; if (correct) questionStat.correct++; }
       if (correct) {
         player.correct++;
         player.score += 1000 + Math.max(0, Math.round(500 * (1 - elapsed / 20000)));

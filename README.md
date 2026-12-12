@@ -6,7 +6,7 @@ Quizme is an AI-powered study platform with account login, saved study sets, edi
 
 - Node.js 20 or newer (Node 18.18+ may work)
 - npm
-- NVIDIA API key for AI features
+- Gemini API key for primary AI features and NVIDIA API key for fallback/advanced features
 
 ## Quick start
 
@@ -19,7 +19,7 @@ Quizme is an AI-powered study platform with account login, saved study sets, edi
    npm --prefix client install
    ```
 
-3. Copy `.env.example` to `.env` in the project root and set `NVIDIA_API_KEY`, `JWT_SECRET`, and any deployment-specific values. Do not put secrets in `client/.env` or use a `VITE_` prefix for secrets.
+3. Copy `.env.example` to `.env` in the project root and set `GEMINI_API_KEY`, `NVIDIA_API_KEY`, `JWT_SECRET`, and any deployment-specific values. Do not put secrets in `client/.env` or use a `VITE_` prefix for secrets.
 4. Start both servers:
 
    ```bash
@@ -47,7 +47,7 @@ For a production-like local run, build the frontend with `npm run build`, then s
 - Google sign-in through Firebase Authentication and saved study sets in Firebase Firestore. The Cloudflare AI endpoints verify Firebase ID tokens before processing requests.
 - Responsive dashboard with light/dark toggle, library search, set CRUD, manual card creation and review/edit-before-save workflow.
 - Flashcards, shuffled multiple choice, written-answer practice, matching, progress indicators, and AI study assistant.
-- NVIDIA-backed structured flashcard generation with JSON parsing/validation and one repair retry; server-side request limits; file size/type validation; image understanding for uploaded image files; text and PDF extraction where supported.
+- Gemini-backed routine study features, image/PDF understanding and assistant; NVIDIA-backed advanced reasoning and cross-provider fallback. Model IDs and provider settings are editable in the admin panel.\n- Durable Object AI gateway with a request queue, configurable concurrency and per-user daily limits, 24-hour result caching, in-flight duplicate suppression, exponential retries, provider failover, and daily provider request/rate-limit counters.
 - Real-time WebSocket live rooms using a Cloudflare Durable Object, with PINs, host/player roles, lobby updates, synced question progression, scoring, leaderboards, room expiry, and disconnect handling. Live rooms are temporary and may be lost after runtime restarts.
 - Supplied logo stored at `client/public/assets/quizme-logo.jpg` and used directly; reference images are retained in the root for design provenance.
 
@@ -101,3 +101,13 @@ The frontend, AI API routes, and live-game WebSocket endpoint are configured to 
 - Image and TXT uploads are supported in this Worker implementation. PDF text extraction is temporarily unavailable here; paste the text or upload a page image instead. DOCX extraction is not implemented.
 - The old Node/Express backend remains in `server/` for local development/reference; it is no longer the deployed production backend.
 - Never commit `.env`, service-account JSON files, or NVIDIA keys. Do not expose private server credentials in frontend code.
+
+## AI configuration and traffic controls
+
+The default model map follows the requested feature split: Gemini 3.5 Flash-Lite for flashcards, quizzes, notes, PDFs, and the general study assistant; Gemini 3.8 Flash for image study material; Nemotron 3 Ultra for difficult explanations and complex math; and Nemotron 3.5 Lightning for advanced problem solving and Gemini fallback.
+
+Open **Settings → AI models and traffic** with a verified account listed in `AI_ADMIN_EMAILS` to change model IDs, choose providers, enable or disable providers, configure provider endpoints, and adjust limits. Endpoint URLs are restricted to the official Gemini and NVIDIA API hosts. API keys stay in Cloudflare Worker Secrets; the dashboard only reports whether a key is present.
+
+The production defaults are 40 AI requests per user per UTC day, 4 concurrent provider requests, a queue capacity of 100 waiting requests, and a 24-hour per-user result cache. Identical requests made while a generation is running share the same in-flight result. Retryable provider failures use exponential backoff; after retries, Quizme attempts the configured other-provider fallback when a key is available.
+
+The admin panel reports provider request counts and HTTP 429 rate-limit responses for the current UTC day. These are application-side observations, not the providers' account quota or billing totals. Check the Gemini and NVIDIA provider consoles for actual quota, rate, and paid-capacity status. Do not rely on free-tier availability for production traffic. Set `GEMINI_API_KEY` and `NVIDIA_API_KEY` in Cloudflare Worker Secrets before enabling the corresponding provider.

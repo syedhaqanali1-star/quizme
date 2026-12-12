@@ -19,7 +19,7 @@ Quizme is an AI-powered study platform with account login, saved study sets, edi
    npm --prefix client install
    ```
 
-3. Copy `.env.example` to `.env` in the project root and set `GEMINI_API_KEY`, `NVIDIA_API_KEY`, `JWT_SECRET`, and any deployment-specific values. Do not put secrets in `client/.env` or use a `VITE_` prefix for secrets.
+3. For local AI development, set `GEMINI_API_KEY` and `NVIDIA_API_KEY` in the project root `.env`; also set `JWT_SECRET` for the local API. For production, add both provider keys as Cloudflare Worker Secrets. Never put them in `client/.env` or use a `VITE_` prefix.
 4. Start both servers:
 
    ```bash
@@ -34,10 +34,11 @@ For a production-like local run, build the frontend with `npm run build`, then s
 
 | Variable | Where to set it | Description |
 |---|---|---|
-| `NVIDIA_API_KEY` | Cloudflare Worker **Secret** | Required for AI features; never put it in client code |
+| `GEMINI_API_KEY` | Cloudflare Worker **Secret** | Primary provider for everyday study requests; never expose in frontend code |
+| `NVIDIA_API_KEY` | Cloudflare Worker **Secret** | Advanced reasoning and provider fallback; never expose in frontend code |
+| `AI_ADMIN_EMAILS` | `wrangler.jsonc` | Comma-separated verified account emails allowed to edit AI settings |
 | `FIREBASE_WEB_API_KEY` | `wrangler.jsonc` | Public Firebase web API key used to verify Google sign-in tokens |
-| `NVIDIA_MODEL` | `wrangler.jsonc` | Defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b` |
-| `NVIDIA_BASE_URL` | `wrangler.jsonc` | NVIDIA OpenAI-compatible endpoint base URL |
+| AI models and provider URLs/enabled flags | Admin dashboard | Saved in the AI gateway Durable Object; provider URLs are restricted to official hosts |
 | `PUBLIC_APP_URL` | `wrangler.jsonc` | Public URL used in live-game join links |
 | `CLIENT_ORIGIN` | `wrangler.jsonc` | Comma-separated allowed browser origins |
 | `JWT_SECRET`, `PORT`, `DATABASE_PATH` | Local Node backend only | Used by the legacy local Express server, not by the Cloudflare deployment |

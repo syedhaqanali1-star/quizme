@@ -10,7 +10,8 @@
     "FIREBASE_WEB_API_KEY": "AIzaSyAo876Out3wKcecGBqhnTKcgNpRu6t3RT8",
     "FIREBASE_PROJECT_ID": "quiz-me-efde3",
     "PUBLIC_APP_URL": "https://quizme.syedhaqanali.workers.dev",
-    "CLIENT_ORIGIN": "https://quizme.syedhaqanali.workers.dev,https://quizme.webryxo.com,http://localhost:5173",\n    "AI_ADMIN_EMAILS": "syedhaqanali1@gmail.com",
+    "CLIENT_ORIGIN": "https://quizme.syedhaqanali.workers.dev,https://quizme.webryxo.com,http://localhost:5173",
+    "AI_ADMIN_EMAILS": "syedhaqanali1@gmail.com",
     "NVIDIA_MODEL": "nvidia/nemotron-3.5-super-vl-120b-a12b",
     "NVIDIA_BASE_URL": "https://integrate.api.nvidia.com/v1"
   },
@@ -18,7 +19,8 @@
     "bindings": [
       { "name": "LIVE_ROOMS", "class_name": "LiveRoom" },
       { "name": "WELCOME_EMAILS", "class_name": "WelcomeEmailState" },
-      { "name": "EMAIL_OTP", "class_name": "EmailOtpState" },\n      { "name": "AI_GATEWAY", "class_name": "AiGateway" }
+      { "name": "EMAIL_OTP", "class_name": "EmailOtpState" },
+      { "name": "AI_GATEWAY", "class_name": "AiGateway" }
     ]
   },
   "migrations": [
@@ -33,6 +35,10 @@
     {
       "tag": "v3",
       "new_sqlite_classes": ["EmailOtpState"]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": ["AiGateway"]
     }
   ],
   "assets": {

@@ -18,7 +18,7 @@ export type AiAdminConfig = {
 export type AiAdminSnapshot = {
   config: AiAdminConfig;
   providers: { geminiConfigured: boolean; nvidiaConfigured: boolean };
-  usage: Record<"gemini" | "nvidia", { requests: number; rateLimits: number }>;
+  usage: Record<"gemini" | "nvidia", { calls: number; requests: number; rateLimits: number }>;
 };
 
 // Keep legacy tokens available for compatibility, but prefer Firebase ID tokens

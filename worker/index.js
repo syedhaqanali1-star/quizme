@@ -105,7 +105,7 @@ async function handleApi(request, env) {
   const headers = corsHeaders(request, env);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if ((url.pathname === "/health" || url.pathname === "/api/health") && request.method === "GET") {
-    return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.GEMINI_API_KEY || env.NVIDIA_API_KEY), liveGames: "Durable Object" }, 200, headers);
+    return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.GEMINI_API_KEY || env.NVIDIA_API_KEY), emailDeliveryConfigured: Boolean(env.RESEND_API_KEY), liveGames: "Durable Object" }, 200, headers);
   }
   if (url.pathname === "/api/discover" && request.method === "GET") {
     try {
@@ -114,6 +114,36 @@ async function handleApi(request, env) {
       const payload = await response.json();
       return json(payload, response.status, headers);
     } catch (error) { return errorResponse(request, env, error.message || "Discover is unavailable.", 502); }
+  }
+
+  const emailActions = {
+    "/api/auth/email/send-code": "send-code",
+    "/api/auth/email/verify-code": "verify-code",
+    "/api/auth/email/create-account": "create-account",
+  };
+  const emailAction = emailActions[url.pathname];
+  if (emailAction) {
+    if (request.method !== "POST") return errorResponse(request, env, "Method not allowed.", 405);
+    let input;
+    try { input = await request.json(); } catch { return errorResponse(request, env, "Enter the required email details.", 400); }
+    const email = String(input.email || "").trim().toLowerCase();
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorResponse(request, env, "Enter a valid email address.", 400);
+    if (!env.EMAIL_OTP) return errorResponse(request, env, "Email verification is not configured for QuizMe.", 503);
+    if (emailAction === "verify-code" && !/^\d{6}$/.test(String(input.code || ""))) return errorResponse(request, env, "Enter the six-digit code from your email.", 400);
+    if (emailAction === "create-account" && (String(input.password || "").length < 8 || String(input.password || "").length > 128 || !input.verificationToken)) return errorResponse(request, env, "Verify your email and choose a password with at least 8 characters.", 400);
+    try {
+      const emailHash = await sha256Hex(email);
+      const stub = env.EMAIL_OTP.get(env.EMAIL_OTP.idFromName("quizme-email-" + emailHash));
+      const response = await stub.fetch("https://email-otp/" + emailAction, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code: input.code, password: input.password, verificationToken: input.verificationToken }),
+      });
+      const payload = await response.json().catch(() => ({ error: "Email verification returned an invalid response." }));
+      return json(payload, response.status, headers);
+    } catch (error) {
+      return errorResponse(request, env, error.message || "Email verification is temporarily unavailable.", 502);
+    }
   }
   const publishPath = url.pathname === "/api/published-sets" && request.method === "POST";
   const unpublishMatch = url.pathname.match(/^\/api\/published-sets\/([^/]+)$/);
@@ -526,7 +556,129 @@ export default {
 };
 
 
-// Legacy Durable Object exports retained for Cloudflare migration compatibility.
-// Email routes are removed; these classes are not used by application routes.
+// Durable email verification: OTP values are generated and checked only server-side.
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function randomHex(byteLength = 32) {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function constantTimeEqual(left, right) {
+  if (typeof left !== "string" || typeof right !== "string" || left.length !== right.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < left.length; i++) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return mismatch === 0;
+}
+function firebaseAuthMessage(code) {
+  if (code === "EMAIL_EXISTS") return "An account already uses this email. Sign in instead.";
+  if (code === "WEAK_PASSWORD") return "Choose a stronger password with at least 8 characters.";
+  if (code === "OPERATION_NOT_ALLOWED") return "Email and password accounts are not enabled in Firebase yet.";
+  if (code === "INVALID_EMAIL") return "Enter a valid email address.";
+  return "QuizMe could not create this account. Please try again.";
+}
 export class WelcomeEmailState { constructor(state, env) { this.state = state; this.env = env; } }
-export class EmailOtpState { constructor(state, env) { this.state = state; this.env = env; } }
+export class EmailOtpState {
+  constructor(state, env) { this.state = state; this.env = env; }
+
+  async fetch(request) {
+    const action = new URL(request.url).pathname.replace(/^\//, "");
+    let input;
+    try { input = await request.json(); } catch { return json({ error: "Invalid email verification request." }, 400); }
+    const email = String(input.email || "").trim().toLowerCase();
+    if (action === "send-code") return this.sendCode(email);
+    if (action === "verify-code") return this.verifyCode(email, String(input.code || ""));
+    if (action === "create-account") return this.createAccount(email, String(input.password || ""), String(input.verificationToken || ""));
+    return json({ error: "Not found." }, 404);
+  }
+
+  async sendCode(email) {
+    if (!this.env.RESEND_API_KEY) return json({ error: "Email delivery needs the Resend API key added to QuizMe's Cloudflare secrets." }, 503);
+    const now = Date.now();
+    const prior = await this.state.storage.get("rate") || { windowStart: now, count: 0, lastSentAt: 0 };
+    const resetWindow = now - prior.windowStart >= 60 * 60 * 1000;
+    const windowStart = resetWindow ? now : prior.windowStart;
+    const count = resetWindow ? 0 : prior.count;
+    if (count >= 5) return json({ error: "Too many codes were requested for this email. Try again in an hour." }, 429);
+    if (now - prior.lastSentAt < 60 * 1000) return json({ error: "Wait a minute before requesting another code." }, 429);
+
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+    const salt = randomHex(16);
+    const codeHash = await sha256Hex(salt + ":" + email + ":" + code);
+    const appUrl = String(this.env.EMAIL_APP_URL || "https://quizme.webryxo.com").replace(/\/$/, "");
+    const link = appUrl + "/login?signup=1&email=" + encodeURIComponent(email) + "&code=" + code;
+    const logo = appUrl + "/assets/quizme-logo.png";
+    const html = `<!doctype html><html><body style="margin:0;background:#f2f6fb;font-family:Arial,Helvetica,sans-serif;color:#172b4d"><div style="max-width:560px;margin:32px auto;padding:0 16px"><div style="background:#0b1220;border-radius:18px 18px 0 0;padding:24px 30px"><img src="${logo}" alt="QuizMe" width="42" height="42" style="vertical-align:middle;margin-right:10px"><span style="color:#f1f5f9;font-size:22px;font-weight:700;vertical-align:middle">QuizMe</span></div><div style="background:#fff;border:1px solid #dce7f5;border-top:0;border-radius:0 0 18px 18px;padding:34px 30px"><p style="margin:0 0 8px;color:#2563eb;font-size:12px;font-weight:700;letter-spacing:1.4px">EMAIL VERIFICATION</p><h1 style="margin:0 0 14px;font-size:28px;line-height:1.2;color:#172b4d">Your sign-up code</h1><p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6">Enter this code in QuizMe to verify your email before choosing a password.</p><div style="padding:20px 16px;border:1px solid #dce7f5;border-radius:14px;background:#f5f9ff;text-align:center"><span style="font-family:monospace;font-size:34px;font-weight:700;letter-spacing:9px;color:#172b4d">${code}</span></div><p style="margin:14px 0 22px;color:#64748b;font-size:13px;text-align:center">This code expires in 10 minutes.</p><a href="${link}" style="display:block;padding:14px 18px;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none;text-align:center;font-weight:700">Open QuizMe with this code</a><p style="margin:22px 0 0;color:#718096;font-size:12px;line-height:1.6">If you didn’t request this code, you can ignore this email. QuizMe will never ask you to share your password.</p></div><p style="padding:0 8px;color:#94a3b8;text-align:center;font-size:11px">© ${new Date().getFullYear()} QuizMe · Learn at your pace.</p></div></body></html>`;
+    await this.state.storage.put("rate", { windowStart, count: count + 1, lastSentAt: now });
+    let response;
+    try {
+      response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + this.env.RESEND_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: this.env.EMAIL_FROM || "QuizMe <quizme@webryxo.com>", to: [email], subject: "Your QuizMe sign-up code", html, text: "Your QuizMe sign-up code is " + code + ". It expires in 10 minutes. Enter it in QuizMe before choosing a password." }),
+      });
+    } catch { return json({ error: "The email service could not be reached. Try again shortly." }, 502); }
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 180);
+      return json({ error: response.status === 401 ? "The email service rejected its API key. Check the Resend secret in Cloudflare." : "QuizMe couldn't send the email. " + detail }, 502);
+    }
+    await this.state.storage.put("otp", { email, salt, codeHash, expiresAt: now + 10 * 60 * 1000, attempts: 0 });
+    return json({ ok: true, expiresInSeconds: 600 });
+  }
+
+  async verifyCode(email, code) {
+    const record = await this.state.storage.get("otp");
+    if (!record || record.email !== email || record.expiresAt < Date.now()) return json({ error: "That code expired. Request a new one." }, 400);
+    if (record.attempts >= 5) return json({ error: "Too many tries. Request a new code." }, 429);
+    const candidate = await sha256Hex(record.salt + ":" + email + ":" + code);
+    if (!constantTimeEqual(candidate, record.codeHash)) {
+      record.attempts += 1;
+      await this.state.storage.put("otp", record);
+      return json({ error: "That code is not correct. Check the email and try again." }, 400);
+    }
+    const verificationToken = randomHex(32);
+    await this.state.storage.put("verified", { email, tokenHash: await sha256Hex(verificationToken), expiresAt: Date.now() + 10 * 60 * 1000 });
+    await this.state.storage.delete("otp");
+    return json({ ok: true, verificationToken });
+  }
+
+  async createAccount(email, password, verificationToken) {
+    if (!this.env.FIREBASE_WEB_API_KEY) return json({ error: "Firebase account creation is not configured." }, 503);
+    if (password.length < 8 || password.length > 128) return json({ error: "Choose a password with 8 to 128 characters." }, 400);
+    const verification = await this.state.storage.get("verified");
+    if (!verification || verification.email !== email || verification.expiresAt < Date.now()) return json({ error: "Verify your email again before creating a password." }, 400);
+    if (!constantTimeEqual(verification.tokenHash, await sha256Hex(verificationToken))) return json({ error: "Your verification expired. Verify your email again." }, 400);
+    if (await this.state.storage.get("creating")) return json({ error: "Account creation is already in progress." }, 409);
+
+    await this.state.storage.put("creating", true);
+    try {
+      const signUp = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + this.env.FIREBASE_WEB_API_KEY, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, returnSecureToken: true }),
+      });
+      const account = await signUp.json().catch(() => ({}));
+      if (!signUp.ok || !account.idToken) {
+        const code = account.error?.message || "";
+        const message = code.startsWith("WEAK_PASSWORD") ? "Choose a stronger password with at least 8 characters." : firebaseAuthMessage(code);
+        return json({ error: message }, code === "EMAIL_EXISTS" ? 409 : 400);
+      }
+      const verified = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + this.env.FIREBASE_WEB_API_KEY, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken: account.idToken, emailVerified: true, returnSecureToken: true }),
+      });
+      if (!verified.ok) {
+        await fetch("https://identitytoolkit.googleapis.com/v1/accounts:delete?key=" + this.env.FIREBASE_WEB_API_KEY, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: account.idToken }),
+        }).catch(() => {});
+        return json({ error: "Your email was verified, but QuizMe couldn't finish creating the account. Try again." }, 502);
+      }
+      await this.state.storage.delete("verified");
+      return json({ ok: true });
+    } catch {
+      return json({ error: "QuizMe couldn't create the account. Please try again." }, 502);
+    } finally {
+      await this.state.storage.delete("creating");
+    }
+  }
+}

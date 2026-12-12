@@ -10,6 +10,8 @@
     "FIREBASE_WEB_API_KEY": "AIzaSyAo876Out3wKcecGBqhnTKcgNpRu6t3RT8",
     "FIREBASE_PROJECT_ID": "quiz-me-efde3",
     "PUBLIC_APP_URL": "https://quizme.syedhaqanali.workers.dev",
+    "EMAIL_APP_URL": "https://quizme.webryxo.com",
+    "EMAIL_FROM": "QuizMe <quizme@webryxo.com>",
     "CLIENT_ORIGIN": "https://quizme.syedhaqanali.workers.dev,https://quizme.webryxo.com,http://localhost:5173",
     "AI_ADMIN_EMAILS": "syedhaqanali1@gmail.com",
     "NVIDIA_MODEL": "nvidia/nemotron-3.5-super-vl-120b-a12b",

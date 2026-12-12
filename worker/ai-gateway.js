@@ -16,6 +16,7 @@ const DEFAULT_CONFIG = {
     nvidia: { enabled: true, baseUrl: "https://integrate.api.nvidia.com/v1" }
   },
   dailyUserLimit: 40,
+  providerDailyLimits: { gemini: 100, nvidia: 100 },
   maxConcurrent: 4,
   maxQueue: 100,
   cacheTtlSeconds: 86400
@@ -45,7 +46,8 @@ function configWith(saved) {
   for (const key of ["dailyUserLimit", "maxConcurrent", "maxQueue", "cacheTtlSeconds"]) {
     if (Number.isFinite(Number(saved[key]))) config[key] = Number(saved[key]);
   }
-  config.dailyUserLimit = Math.max(1, Math.min(10000, Math.round(config.dailyUserLimit)));\n  for (const provider of ["gemini", "nvidia"]) { const limit = Number(saved.providerDailyLimits?.[provider]); if (Number.isFinite(limit)) config.providerDailyLimits[provider] = Math.max(1, Math.min(100000, Math.round(limit))); }
+  config.dailyUserLimit = Math.max(1, Math.min(10000, Math.round(config.dailyUserLimit)));
+  for (const provider of ["gemini", "nvidia"]) { const limit = Number(saved.providerDailyLimits?.[provider]); if (Number.isFinite(limit)) config.providerDailyLimits[provider] = Math.max(1, Math.min(100000, Math.round(limit))); }
   config.maxConcurrent = Math.max(1, Math.min(16, Math.round(config.maxConcurrent)));
   config.maxQueue = Math.max(1, Math.min(500, Math.round(config.maxQueue)));
   config.cacheTtlSeconds = Math.max(0, Math.min(604800, Math.round(config.cacheTtlSeconds)));
@@ -145,7 +147,21 @@ export class AiGateway {
       await tx.put(key, used + 1);
     });
   }
-  async reserveProviderCall(provider, config) {\n    const day = new Date().toISOString().slice(0, 10);\n    const key = "providerCalls:" + day + ":" + provider;\n    await this.state.storage.transaction(async tx => {\n      const calls = Number(await tx.get(key) || 0);\n      if (calls >= config.providerDailyLimits[provider]) throw Object.assign(new Error(provider + " daily request safety limit reached. Adjust it in AI settings after checking provider quota and billing."), { status: 429, provider });\n      await tx.put(key, calls + 1);\n      const statsKey = "stats:" + day;\n      const stats = await tx.get(statsKey) || { gemini: { calls: 0, requests: 0, rateLimits: 0 }, nvidia: { calls: 0, requests: 0, rateLimits: 0 } };\n      stats[provider] ||= { calls: 0, requests: 0, rateLimits: 0 };\n      stats[provider].calls = (stats[provider].calls || 0) + 1;\n      await tx.put(statsKey, stats);\n    });\n  }\n  async record(provider, status) {
+  async reserveProviderCall(provider, config) {
+    const day = new Date().toISOString().slice(0, 10);
+    const key = "providerCalls:" + day + ":" + provider;
+    await this.state.storage.transaction(async tx => {
+      const calls = Number(await tx.get(key) || 0);
+      if (calls >= config.providerDailyLimits[provider]) throw Object.assign(new Error(provider + " daily request safety limit reached. Adjust it in AI settings after checking provider quota and billing."), { status: 429, provider });
+      await tx.put(key, calls + 1);
+      const statsKey = "stats:" + day;
+      const stats = await tx.get(statsKey) || { gemini: { calls: 0, requests: 0, rateLimits: 0 }, nvidia: { calls: 0, requests: 0, rateLimits: 0 } };
+      stats[provider] ||= { calls: 0, requests: 0, rateLimits: 0 };
+      stats[provider].calls = (stats[provider].calls || 0) + 1;
+      await tx.put(statsKey, stats);
+    });
+  }
+  async record(provider, status) {
     const key = "stats:" + new Date().toISOString().slice(0, 10);
     await this.state.storage.transaction(async tx => {
       const stats = await tx.get(key) || { gemini: { calls: 0, requests: 0, rateLimits: 0 }, nvidia: { calls: 0, requests: 0, rateLimits: 0 } };
@@ -163,6 +179,7 @@ export class AiGateway {
     if (!key) throw Object.assign(new Error(provider + " API key is not configured as a Cloudflare Worker secret."), { status: 503, provider });
     let last;
     for (let attempt = 0; attempt < 3; attempt++) {
+      await this.reserveProviderCall(provider, config);
       try {
         let result;
         const signal = AbortSignal.timeout(60000);

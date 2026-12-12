@@ -1,4 +1,4 @@
-const DEFAULT_ORIGINS = [
+import { gatewayRequest } from "./ai-gateway.js";\nexport { AiGateway } from "./ai-gateway.js";\n\nconst DEFAULT_ORIGINS = [
   "https://quizme.syedhaqanali.workers.dev",
   "https://quizme.webryxo.com",
   "http://localhost:5173",
@@ -50,7 +50,7 @@ async function verifyFirebaseUser(request, env) {
   const data = await response.json();
   const user = data.users?.[0];
   if (!user?.localId) throw Object.assign(new Error("Please sign in to continue."), { status: 401 });
-  return { uid: user.localId, email: user.email || "", name: user.displayName || user.email?.split("@")[0] || "Student" };
+  return { uid: user.localId, email: user.email || "", emailVerified: Boolean(user.emailVerified), name: user.displayName || user.email?.split("@")[0] || "Student" };
 }
 
 async function callNvidia(env, messages, useJson = true) {
@@ -102,14 +102,14 @@ async function handleApi(request, env) {
   const headers = corsHeaders(request, env);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if ((url.pathname === "/health" || url.pathname === "/api/health") && request.method === "GET") {
-    return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.NVIDIA_API_KEY), liveGames: "Durable Object" }, 200, headers);
+    return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.NVIDIA_API_KEY || env.GEMINI_API_KEY), liveGames: "Durable Object" }, 200, headers);
   }
 
-  if (request.method !== "POST") return errorResponse(request, env, "Not found.", 404);
+  const adminConfigPath = url.pathname === "/api/admin/ai-config";\n  if (request.method !== "POST" && !(adminConfigPath && (request.method === "GET" || request.method === "PUT"))) return errorResponse(request, env, "Not found.", 404);
 
   let user;
   try {
-    user = await verifyFirebaseUser(request, env);
+\n    if (adminConfigPath || url.pathname.startsWith("/api/ai/")) return await gatewayRequest(request, env, user, url.pathname);    user = await verifyFirebaseUser(request, env);
   } catch (error) {
     return errorResponse(request, env, error.message || "Authentication failed.", error.status || 401);
   }

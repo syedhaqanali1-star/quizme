@@ -4,6 +4,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signInWithCustomToken,
   signOut,
   onAuthStateChanged,
@@ -51,6 +53,18 @@ export async function loginWithGoogle() {
   await persistenceReady;
   const result = await signInWithPopup(auth, provider);
   return { user: result.user, isNewUser: Boolean(getAdditionalUserInfo(result)?.isNewUser) };
+}
+
+export async function loginWithEmail(email: string, password: string) {
+  await persistenceReady;
+  const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return result.user;
+}
+
+export async function signUpWithEmail(email: string, password: string) {
+  await persistenceReady;
+  const result = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  return result.user;
 }
 
 export async function loginWithCustomToken(customToken: string) {

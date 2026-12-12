@@ -1,9 +1,12 @@
-export type RoutePage = "Home" | "My Sets" | "Create" | "Study" | "Live Games" | "Recent" | "Favorites" | "Settings" | "Assistant" | "Learn";
+export type RoutePage = "Home" | "My Sets" | "Create" | "Create AI" | "Create Manual" | "Discover" | "Study" | "Live Games" | "Recent" | "Favorites" | "Settings" | "Assistant" | "Learn";
 
 const routes: Record<RoutePage, string> = {
   Home: "/home",
   "My Sets": "/sets",
   Create: "/sets/new",
+  "Create AI": "/sets/new/ai",
+  "Create Manual": "/sets/new/manual",
+  Discover: "/discover",
   Study: "/study",
   "Live Games": "/live",
   Recent: "/recent",

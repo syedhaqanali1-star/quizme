@@ -20,7 +20,8 @@
       { "name": "LIVE_ROOMS", "class_name": "LiveRoom" },
       { "name": "WELCOME_EMAILS", "class_name": "WelcomeEmailState" },
       { "name": "EMAIL_OTP", "class_name": "EmailOtpState" },
-      { "name": "AI_GATEWAY", "class_name": "AiGateway" }
+      { "name": "AI_GATEWAY", "class_name": "AiGateway" },
+      { "name": "PUBLISHED_SETS", "class_name": "PublishedSets" }
     ]
   },
   "migrations": [
@@ -39,6 +40,10 @@
     {
       "tag": "v4",
       "new_sqlite_classes": ["AiGateway"]
+    },
+    {
+      "tag": "v5",
+      "new_sqlite_classes": ["PublishedSets"]
     }
   ],
   "assets": {

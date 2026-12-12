@@ -98,7 +98,7 @@ export async function saveAiAdminConfig(config: AiAdminConfig) {
   });
 }
 
-export async function generateFromImage(file: File, title: string) {
+export async function generateFromImage(file: File, title: string, instruction = "") {
   const maxSourceSize = 500 * 1024 * 1024;
   if (file.size > maxSourceSize) throw new Error("Images must be 500 MB or smaller.");
   if (file.type === "application/pdf") {
@@ -106,6 +106,7 @@ export async function generateFromImage(file: File, title: string) {
     const form = new FormData();
     form.append("file", file);
     form.append("title", title);
+    form.append("instruction", instruction);
     const headers = await authorizationHeaders();
     const response = await fetch(`${API}/ai/image`, { method: "POST", headers, body: form });
     const data = await response.json().catch(() => ({ error: "Unexpected server response" }));
@@ -146,6 +147,7 @@ export async function generateFromImage(file: File, title: string) {
   const form = new FormData();
   form.append("file", upload);
   form.append("title", title);
+  form.append("instruction", instruction);
 
   const headers = await authorizationHeaders();
   const r = await fetch(`${API}/ai/image`, { method: "POST", headers, body: form });
@@ -153,3 +155,8 @@ export async function generateFromImage(file: File, title: string) {
   if (!r.ok) throw new Error(d.error || "Image processing failed");
   return d as { title: string; cards: { term: string; definition: string; example?: string }[] };
 }
+
+export type PublishedStudySet = { id:string; title:string; description:string; cards:{id:string;term:string;definition:string;example?:string}[]; updatedAt:number; color?:string; ownerName:string; publishedAt:number };
+export async function loadDiscoverSets(search = "") { const query = search ? "?search=" + encodeURIComponent(search) : ""; return api<{sets:PublishedStudySet[]}>("/discover" + query); }
+export async function publishStudySet(set:{id:string;title:string;description:string;cards:any[];updatedAt:number;color?:string}) { return api<{published:boolean}>("/published-sets",{method:"POST",body:JSON.stringify(set)}); }
+export async function unpublishStudySet(id:string) { return api<{published:boolean}>("/published-sets/" + encodeURIComponent(id),{method:"DELETE"}); }

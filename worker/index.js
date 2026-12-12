@@ -107,10 +107,21 @@ async function handleApi(request, env) {
   if ((url.pathname === "/health" || url.pathname === "/api/health") && request.method === "GET") {
     return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.GEMINI_API_KEY || env.NVIDIA_API_KEY), liveGames: "Durable Object" }, 200, headers);
   }
+  if (url.pathname === "/api/discover" && request.method === "GET") {
+    try {
+      const stub = env.PUBLISHED_SETS.get(env.PUBLISHED_SETS.idFromName("quizme-published-sets"));
+      const response = await stub.fetch("https://published-sets/list" + url.search);
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    } catch (error) { return errorResponse(request, env, error.message || "Discover is unavailable.", 502); }
+  }
+  const publishPath = url.pathname === "/api/published-sets" && request.method === "POST";
+  const unpublishMatch = url.pathname.match(/^\/api\/published-sets\/([^/]+)$/);
+  const unpublishPath = Boolean(unpublishMatch && request.method === "DELETE");
   const adminConfigPath = url.pathname === "/api/admin/ai-config";
   const aiPath = url.pathname.startsWith("/api/ai/");
-  if (!adminConfigPath && !aiPath) return errorResponse(request, env, "Not found.", 404);
-  if (request.method !== "POST" && !(adminConfigPath && (request.method === "GET" || request.method === "PUT"))) return errorResponse(request, env, "Not found.", 404);
+  if (!adminConfigPath && !aiPath && !publishPath && !unpublishPath) return errorResponse(request, env, "Not found.", 404);
+  if (!["POST", "DELETE"].includes(request.method) && !(adminConfigPath && (request.method === "GET" || request.method === "PUT"))) return errorResponse(request, env, "Not found.", 404);
   let user;
   try {
     user = await verifyFirebaseUser(request, env);
@@ -118,11 +129,75 @@ async function handleApi(request, env) {
     return errorResponse(request, env, error.message || "Authentication failed.", error.status || 401);
   }
   try {
+    if (publishPath) {
+      const input = await request.json();
+      const set = normalizePublishedSet(input, user.name);
+      const stub = env.PUBLISHED_SETS.get(env.PUBLISHED_SETS.idFromName("quizme-published-sets"));
+      const response = await stub.fetch("https://published-sets/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ownerId: user.uid, set }) });
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
+    if (unpublishPath) {
+      let id;
+      try { id = decodeURIComponent(unpublishMatch[1]); } catch { return errorResponse(request, env, "Invalid study set ID.", 400); }
+      const stub = env.PUBLISHED_SETS.get(env.PUBLISHED_SETS.idFromName("quizme-published-sets"));
+      const response = await stub.fetch("https://published-sets/unpublish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ownerId: user.uid, id }) });
+      const payload = await response.json();
+      return json(payload, response.status, headers);
+    }
     const routed = await gatewayRequest(request, env, user, url.pathname);
     const payload = await routed.json().catch(() => ({ error: "AI service returned an invalid response." }));
     return json(payload, routed.status, headers);
   } catch (error) {
     return errorResponse(request, env, error.message || "AI request failed.", error.status || 502);
+  }
+}
+
+
+function normalizePublishedSet(input, ownerName) {
+  if (!input || typeof input !== "object") throw Object.assign(new Error("Invalid study set."), { status: 400 });
+  const id = String(input.id || "").trim().slice(0, 100);
+  const title = String(input.title || "").trim().slice(0, 120);
+  const description = String(input.description || "").trim().slice(0, 500);
+  if (!id || !title) throw Object.assign(new Error("A study set title is required."), { status: 400 });
+  if (!Array.isArray(input.cards) || input.cards.length < 1 || input.cards.length > 100) throw Object.assign(new Error("A published set must contain 1 to 100 cards."), { status: 400 });
+  const cards = input.cards.map((card, index) => {
+    const term = String(card?.term || "").trim().slice(0, 500);
+    const definition = String(card?.definition || "").trim().slice(0, 2000);
+    if (!term || !definition) throw Object.assign(new Error("Every published card needs a term and definition."), { status: 400 });
+    return { id: String(card.id || "card-" + index).slice(0, 100), term, definition, example: String(card.example || "").slice(0, 1000) };
+  });
+  return { id, title, description, cards, updatedAt: Number(input.updatedAt) || Date.now(), color: ["blue", "green", "teal"].includes(input.color) ? input.color : "blue", ownerName: String(ownerName || "Student").trim().slice(0, 80) || "Student", publishedAt: Date.now() };
+}
+
+export class PublishedSets {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/list" && request.method === "GET") {
+      const search = (url.searchParams.get("search") || "").trim().toLowerCase().slice(0, 100);
+      const entries = await this.state.storage.list({ prefix: "published:", limit: 1000 });
+      const sets = Array.from(entries.values()).filter(set => !search || (set.title + " " + set.description + " " + set.ownerName).toLowerCase().includes(search)).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 100).map(({ ownerId, ...set }) => set);
+      return json({ sets });
+    }
+    if (url.pathname === "/publish" && request.method === "POST") {
+      const payload = await request.json();
+      if (!payload.ownerId || !payload.set?.id || !payload.set?.title || !Array.isArray(payload.set.cards)) return json({ error: "Invalid published set." }, 400);
+      const existing = await this.state.storage.get("published:" + payload.set.id);
+      if (existing && existing.ownerId !== String(payload.ownerId)) return json({ error: "That study set ID is already in use." }, 409);
+      await this.state.storage.put("published:" + payload.set.id, { ...payload.set, ownerId: String(payload.ownerId) });
+      return json({ published: true });
+    }
+    if (url.pathname === "/unpublish" && request.method === "POST") {
+      const payload = await request.json();
+      const key = "published:" + String(payload.id || "");
+      const existing = await this.state.storage.get(key);
+      if (!existing) return json({ error: "Published set not found." }, 404);
+      if (existing.ownerId !== String(payload.ownerId || "")) return json({ error: "You can only unpublish your own sets." }, 403);
+      await this.state.storage.delete(key);
+      return json({ published: false });
+    }
+    return json({ error: "Not found." }, 404);
   }
 }
 

@@ -88,7 +88,7 @@ export async function gatewayRequest(request, env, user, pathname) {
     if (!file || typeof file.arrayBuffer !== "function") return new Response(JSON.stringify({ error: "Choose an image or supported document first." }), { status: 400 });
     if (file.size > 8 * 1024 * 1024) return new Response(JSON.stringify({ error: "Files must be 8 MB or smaller." }), { status: 413 });
     if (!["image/jpeg", "image/png", "image/webp", "text/plain", "application/pdf"].includes(file.type)) return new Response(JSON.stringify({ error: "Unsupported file type. Use JPG, PNG, WEBP, TXT or PDF." }), { status: 415 });
-    body = { title: String(form.get("title") || "Study set").slice(0, 120), mimeType: file.type, fileBase64: imageData(await file.arrayBuffer()) };
+    body = { title: String(form.get("title") || "Study set").slice(0, 120), instruction: String(form.get("instruction") || "").slice(0, 1000), mimeType: file.type, fileBase64: imageData(await file.arrayBuffer()) };
   } else if (request.method === "POST") body = await request.json();
   const result = await stub.fetch("https://ai-gateway/" + (pathname === "/api/admin/ai-config" ? "config" : "run"), {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -237,12 +237,15 @@ export class AiGateway {
     let prompt = "";
     let jsonMode = true;
     if (feature === "flashcardGeneration") {
-      if (text.length < 5) throw Object.assign(new Error("Paste a little more study material first."), { status: 400 });
+      const instruction = String(body.instruction || "").trim().slice(0, 1000);
+      if (!text && !instruction) throw Object.assign(new Error("Describe what you want the AI to make, or add study material."), { status: 400 });
       if (text.length > 25000) throw Object.assign(new Error("Please keep source text under 25,000 characters."), { status: 413 });
-      prompt = "Create accurate educational flashcards using only the source. Return JSON {\"cards\":[{\"term\":\"...\",\"definition\":\"...\",\"example\":\"...\"}]}. Generate 4-40 cards; do not invent facts; combine duplicates. Title: " + title + "\nInstruction: " + String(body.instruction || "Make useful flashcards from this material.").slice(0, 1000) + "\nSOURCE:\n" + text;
+      const sourceGuidance = text ? "Use only the supplied source for facts; do not invent details." : "Create accurate beginner-friendly educational material from general knowledge and the requested topic.";
+      prompt = sourceGuidance + " Return JSON {\"cards\":[{\"term\":\"...\",\"definition\":\"...\",\"example\":\"...\"}]}. Generate 4-40 cards and combine duplicates. Title: " + title + "\nRequest: " + instruction + (text ? "\nSOURCE:\n" + text : "");
     } else if (feature === "imageToStudyMaterial" || feature === "pdfUnderstanding") {
       if (!media) throw Object.assign(new Error("Choose an image or PDF first."), { status: 400 });
-      prompt = "Read this " + (feature === "pdfUnderstanding" ? "PDF" : "image") + " and create accurate educational flashcards. Return JSON {\"cards\":[{\"term\":\"...\",\"definition\":\"...\",\"example\":\"...\"}]}. Preserve exact meanings and do not guess illegible content. Aim for 4-40 cards.";
+      const instruction = String(body.instruction || "").trim().slice(0, 1000);
+      prompt = "Read this " + (feature === "pdfUnderstanding" ? "PDF" : "image") + " and create accurate educational flashcards. Return JSON {\"cards\":[{\"term\":\"...\",\"definition\":\"...\",\"example\":\"...\"}]}. Preserve exact meanings and do not guess illegible content. Aim for 4-40 cards. " + (instruction ? "Follow this learner request: " + instruction : "");
     } else if (feature === "notesSummarization") {
       if (!text.trim()) throw Object.assign(new Error("Add notes to summarize first."), { status: 400 });
       if (text.length > 25000) throw Object.assign(new Error("Please keep notes under 25,000 characters."), { status: 413 });

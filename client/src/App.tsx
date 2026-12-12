@@ -17,7 +17,7 @@ import {
 import type { LearningSpace, LearningMessage, StudyStreak } from "./lib/firebase";
 import type { User as FirebaseUser } from "firebase/auth";
 
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react';import{BookOpen,Brain,Check,ChevronLeft,ChevronRight,CircleHelp,Clock,Copy,Download,FileImage,FileText,Gamepad2,GraduationCap,Heart,Home,Layers,LogOut,Menu,Moon,Mic,Plus,Search,Settings,Shuffle, Sparkles,Sun,Target,Trash2,Upload,Users,X,ArrowLeft,Play,RotateCcw,Send, Square, Trophy,Edit3,Eye, EyeOff, Flame, Volume2, VolumeX}from'lucide-react';import type{Card,StudySet,User}from'./types';import{api,clearToken,getToken,setToken,generateStudySet,generateFromImage}from'./services/api';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';import{BookOpen,Brain,Check,ChevronLeft,ChevronRight,CircleHelp,Clock,Copy,Download,FileImage,FileText,Gamepad2,GraduationCap,Heart,Home,Layers,LogOut,Menu,Moon,Mic,Plus,Search,Settings,Shuffle, Sparkles,Sun,Target,Trash2,Upload,Users,X,ArrowLeft,Play,RotateCcw,Send, Square, Trophy,Edit3,Eye, EyeOff, Flame, Volume2, VolumeX}from'lucide-react';import type{Card,StudySet,User}from'./types';import{api,clearToken,getToken,setToken,generateStudySet,generateFromImage,generateQuiz,loadAiAdminConfig,saveAiAdminConfig}from'./services/api';\nimport type { AiAdminConfig, AiAdminSnapshot, AiFeature } from './services/api';
 type Page='Home'|'My Sets'|'Create'|'Study'|'Live Games'|'Recent'|'Favorites'|'Settings'|'Assistant'|'Learn';const uid=()=>Math.random().toString(36).slice(2,10);const blankCard=():Card=>({id:uid(),term:'',definition:'',example:''});
 const seed:StudySet[]=[{id:'sample-spanish',title:'Spanish Vocabulary',description:'Everyday Spanish words',updatedAt:Date.now(),color:'teal',cards:[{id:'s1',term:'abrir',definition:'to open',example:'Abre la puerta.'},{id:'s2',term:'cerrar',definition:'to close',example:'Cierra el libro.'},{id:'s3',term:'correr',definition:'to run',example:'Me gusta correr.'},{id:'s4',term:'comer',definition:'to eat',example:'Vamos a comer.'}]},{id:'sample-bio',title:'Biology — Cell Structure',description:'Core cell biology concepts',updatedAt:Date.now()-3600000,color:'green',cards:[{id:'b1',term:'Nucleus',definition:'The organelle that stores DNA and controls many cell activities.'},{id:'b2',term:'Mitochondrion',definition:'An organelle that produces most of the usable energy in a eukaryotic cell.'},{id:'b3',term:'Cell membrane',definition:'A selectively permeable boundary that regulates what enters and leaves a cell.'}]},{id:'sample-history',title:'World History',description:'Historical terms',updatedAt:Date.now()-7200000,color:'blue',cards:[{id:'h1',term:'Renaissance',definition:'A European cultural movement beginning in the 14th century, marked by renewed interest in classical learning.'},{id:'h2',term:'Primary source',definition:'Evidence created during the time period being studied.'}]}];
 function App() {
@@ -316,8 +316,66 @@ if (!user) return <div className={`auth-shell auth-shell-reversed ${dark?'is-dar
 {page==='Recent'&&<><PageHeader eyebrow="PICK UP WHERE YOU LEFT OFF" title="Recent activity" subtitle="Your recently updated study sets."/><div className="set-grid large-grid">{[...sets].sort((a,b)=>b.updatedAt-a.updatedAt).map(s=><SetCard key={s.id} s={s} onOpen={()=>openSet(s)} onDelete={()=>deleteSet(s)}/>)}</div></>}
 {page==='Favorites'&&<><PageHeader eyebrow="SAVED FOR LATER" title="Favorites" subtitle="Cards you want to revisit."/><div className="panel favorite-list">{sets.flatMap(s=>s.cards.filter(c=>c.favorite).map(c=>({...c,setTitle:s.title,setId:s.id}))).length?sets.flatMap(s=>s.cards.filter(c=>c.favorite).map(c=><div className="favorite-row" key={c.id}><Heart fill="currentColor" size={17}/><div><b>{c.term}</b><p>{c.definition}</p><small>{s.title}</small></div></div>)):<Empty title="Your favorites will live here" text="Open a study set and mark useful cards as favorites to find them quickly." action={()=>setPage('My Sets')}/>}</div></>}
 
-{page==='Settings'&&<><PageHeader eyebrow="MAKE IT YOURS" title="Settings" subtitle="Manage your Quizme experience."/><div className="settings-layout"><div className="panel settings-section"><h3>Appearance</h3><p className="muted">Choose the look that feels right for you.</p><button className="setting-row" onClick={()=>setDark(false)}><span className="setting-icon"><Sun/></span><span><b>Light theme</b><small>Bright, calm, and focused.</small></span><span className={`radio-dot ${!dark?'on':''}`}/></button><button className="setting-row" onClick={()=>setDark(true)}><span className="setting-icon"><Moon/></span><span><b>Dark theme</b><small>Easy on the eyes in low light.</small></span><span className={`radio-dot ${dark?'on':''}`}/></button></div><div className="panel settings-section"><h3>Account</h3><p className="muted">Your account details and sign-in.</p><div className="account-details"><div className="avatar account-photo-avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:user.name.slice(0,1).toUpperCase()}</div><div><b>{user.name}</b><p>{user.email}</p></div></div><button className="btn secondary" onClick={signOut}><LogOut size={16}/> Sign out</button></div><div className="panel settings-section"><h3>Data & privacy</h3><p className="muted">Your account and saved study sets are stored on this Quizme server. Live rooms are temporary and expire after inactivity.</p></div></div></>}
+{page==='Settings'&&<><PageHeader eyebrow="MAKE IT YOURS" title="Settings" subtitle="Manage your Quizme experience."/><div className="settings-layout"><div className="panel settings-section"><h3>Appearance</h3><p className="muted">Choose the look that feels right for you.</p><button className="setting-row" onClick={()=>setDark(false)}><span className="setting-icon"><Sun/></span><span><b>Light theme</b><small>Bright, calm, and focused.</small></span><span className={`radio-dot ${!dark?'on':''}`}/></button><button className="setting-row" onClick={()=>setDark(true)}><span className="setting-icon"><Moon/></span><span><b>Dark theme</b><small>Easy on the eyes in low light.</small></span><span className={`radio-dot ${dark?'on':''}`}/></button></div><div className="panel settings-section"><h3>Account</h3><p className="muted">Your account details and sign-in.</p><div className="account-details"><div className="avatar account-photo-avatar">{user.photoURL?<img src={user.photoURL} alt=""/>:user.name.slice(0,1).toUpperCase()}</div><div><b>{user.name}</b><p>{user.email}</p></div></div><button className="btn secondary" onClick={signOut}><LogOut size={16}/> Sign out</button></div><div className="panel settings-section"><h3>Data & privacy</h3><p className="muted">Your account and saved study sets are stored on this Quizme server. Live rooms are temporary and expire after inactivity.</p></div></div><AiModelSettings/></>}
 </div><footer className="app-footer"><span>© {new Date().getFullYear()} Quizme</span><span>Small steps. Big progress. <span className="sparkle">✦</span></span></footer></main>{toast&&<div className="toast"><Check size={17}/>{toast}</div>}</div>}
+
+const aiFeatureRows: { key: AiFeature; label: string }[] = [
+  { key: "flashcardGeneration", label: "Flashcard generation" },
+  { key: "quizGeneration", label: "Quiz generation" },
+  { key: "notesSummarization", label: "Notes summarization" },
+  { key: "pdfUnderstanding", label: "PDF understanding" },
+  { key: "imageToStudyMaterial", label: "Image to study material" },
+  { key: "generalStudyAssistant", label: "General study assistant" },
+  { key: "difficultExplanations", label: "Difficult explanations" },
+  { key: "complexMathReasoning", label: "Complex math reasoning" },
+  { key: "advancedProblemSolving", label: "Advanced problem solving" },
+  { key: "geminiFailureFallback", label: "Gemini failure fallback" },
+];
+
+function AiModelSettings() {
+  const [snapshot, setSnapshot] = useState<AiAdminSnapshot | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    let active = true;
+    loadAiAdminConfig().then(value => { if (active) setSnapshot(value); }).catch(() => {}).finally(() => {});
+    return () => { active = false; };
+  }, []);
+  if (!snapshot) return null;
+  const updateModel = (key: AiFeature, patch: Partial<AiAdminConfig["models"][AiFeature]>) => {
+    setSnapshot(current => current ? { ...current, config: { ...current.config, models: { ...current.config.models, [key]: { ...current.config.models[key], ...patch } } } } : current);
+    setSaved(false);
+  };
+  const updateProvider = (key: "gemini" | "nvidia", patch: Partial<AiAdminConfig["providers"]["gemini"]>) => {
+    setSnapshot(current => current ? { ...current, config: { ...current.config, providers: { ...current.config.providers, [key]: { ...current.config.providers[key], ...patch } } } } : current);
+    setSaved(false);
+  };
+  const updateLimit = (key: "dailyUserLimit" | "maxConcurrent" | "maxQueue" | "cacheTtlSeconds", value: number) => {
+    setSnapshot(current => current ? { ...current, config: { ...current.config, [key]: value } } : current);
+    setSaved(false);
+  };
+  const save = async () => {
+    if (!snapshot) return;
+    setSaving(true); setError(""); setSaved(false);
+    try {
+      const result = await saveAiAdminConfig(snapshot.config);
+      setSnapshot(current => current ? { ...current, config: result.config } : current);
+      setSaved(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save AI settings.");
+    } finally { setSaving(false); }
+  };
+  return <section className="panel settings-section ai-admin-panel">
+    <div className="ai-admin-heading"><div><span className="eyebrow">ADMIN</span><h3>AI models and traffic</h3><p className="muted">Choose a model for each feature and set request limits. API keys stay in Cloudflare secrets.</p></div><div className="ai-provider-status"><span className={snapshot.providers.geminiConfigured ? "configured" : ""}>Gemini key {snapshot.providers.geminiConfigured ? "ready" : "missing"}</span><span className={snapshot.providers.nvidiaConfigured ? "configured" : ""}>NVIDIA key {snapshot.providers.nvidiaConfigured ? "ready" : "missing"}</span></div></div>
+    <div className="ai-provider-settings">{(["gemini", "nvidia"] as const).map(provider => <div className="ai-provider-card" key={provider}><label className="ai-provider-toggle"><input type="checkbox" checked={snapshot.config.providers[provider].enabled} onChange={e => updateProvider(provider, { enabled: e.target.checked })}/><b>{provider === "gemini" ? "Google Gemini" : "NVIDIA Nemotron"}</b></label><label>Provider URL<input className="field" value={snapshot.config.providers[provider].baseUrl} onChange={e => updateProvider(provider, { baseUrl: e.target.value })}/></label></div>)}</div>
+    <div className="ai-model-settings">{aiFeatureRows.map(row => <label className="ai-model-row" key={row.key}><span>{row.label}</span><select className="field" value={snapshot.config.models[row.key].provider} onChange={e => updateModel(row.key, { provider: e.target.value as "gemini" | "nvidia" })}><option value="gemini">Gemini</option><option value="nvidia">NVIDIA Nemotron</option></select><input className="field" aria-label={row.label + " model ID"} value={snapshot.config.models[row.key].model} onChange={e => updateModel(row.key, { model: e.target.value })}/></label>)}</div>
+    <div className="ai-traffic-settings"><label>Daily AI requests per user<input className="field" type="number" min="1" max="10000" value={snapshot.config.dailyUserLimit} onChange={e => updateLimit("dailyUserLimit", Number(e.target.value))}/></label><label>Concurrent provider requests<input className="field" type="number" min="1" max="16" value={snapshot.config.maxConcurrent} onChange={e => updateLimit("maxConcurrent", Number(e.target.value))}/></label><label>Maximum queued requests<input className="field" type="number" min="1" max="500" value={snapshot.config.maxQueue} onChange={e => updateLimit("maxQueue", Number(e.target.value))}/></label><label>Cache time (seconds)<input className="field" type="number" min="0" max="604800" value={snapshot.config.cacheTtlSeconds} onChange={e => updateLimit("cacheTtlSeconds", Number(e.target.value))}/></label></div>
+    <div className="ai-usage-summary"><b>Provider requests today</b><span>Gemini: {snapshot.usage.gemini.requests} · rate limits: {snapshot.usage.gemini.rateLimits}</span><span>NVIDIA: {snapshot.usage.nvidia.requests} · rate limits: {snapshot.usage.nvidia.rateLimits}</span></div>
+    {error && <div className="error-box">{error}</div>}{saved && <p className="ai-saved-note">AI settings saved.</p>}<button className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save AI settings"}</button>
+  </section>;
+}
+
 function SetCard({s,onOpen,onDelete}:{s:StudySet;onOpen:()=>void;onDelete:()=>void}){return <article className={`set-card ${s.color||'teal'}`}><button className="set-open" onClick={onOpen}><div className="set-card-top"><span className="set-icon"><BookOpen size={18}/></span><span className="card-menu">{s.cards.length} cards</span></div><h3>{s.title}</h3><p>{s.description||'Study set'}</p><div className="set-card-bottom"><div className="mini-card-stack"><span/><span/><span/></div><span>Open set <ChevronRight size={14}/></span></div></button><button className="set-delete" onClick={onDelete} title="Delete study set"><Trash2 size={14}/></button></article>}
 function PageHeader({eyebrow,title,subtitle,action}:{eyebrow:string;title:string;subtitle:string;action?:React.ReactNode}){return <section className="page-header"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p className="muted">{subtitle}</p></div>{action}</section>}
 function Stat({icon:Icon,label,value}:{icon:any;label:string;value:any}){return <div className="stat-card"><span className="stat-icon"><Icon size={18}/></span><div><small>{label}</small><strong>{value}</strong></div></div>}

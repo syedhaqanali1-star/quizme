@@ -919,3 +919,5 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .target-player-card { border-color: var(--brand); background: linear-gradient(135deg,var(--brand),var(--brand-dark)); box-shadow: 0 4px 0 color-mix(in srgb,var(--brand-dark) 75%,#000); }
 .target-rank { background: var(--brand-soft); color: var(--text); }
 .gold-chest-art { filter: drop-shadow(0 8px 10px color-mix(in srgb,var(--assistant-accent) 25%,transparent)); }
+
+.signin-google-button .google-mark-svg{display:block;width:22px;height:22px;flex:0 0 22px;border-radius:0;background:transparent}

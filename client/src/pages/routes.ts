@@ -30,7 +30,7 @@ export function selectedStudyIdFromPath(pathname: string) {
 
 export function pageFromPath(pathname: string): RoutePage {
   if (pathname === "/") return "Home";
-  if (pathname === "/signin") return "Home";
+  if (pathname === "/signin" || pathname === "/sign-in") return "Home";
   if (pathname.startsWith("/study")) return "Study";
   return (Object.entries(routes).find(([, path]) => path === pathname)?.[0] as RoutePage) || "Home";
 }

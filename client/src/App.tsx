@@ -40,7 +40,7 @@ function App() {
 const dark=theme==="dark"||(theme==="system"&&systemDark);const setDark=(value:boolean)=>setTheme(value?"dark":"light");
 const setPage=(next:Page,studyId?:string)=>{setPageState(next);const target=pagePath(next,studyId||selected?.id);if(window.location.pathname!==target)window.history.pushState({quizme:true},"",target)};
 useEffect(()=>{const syncRoute=()=>{const next=pageFromPath(window.location.pathname);setPageState(next);setSidebar(false)};window.addEventListener("popstate",syncRoute);if(window.location.pathname==="/")window.history.replaceState({quizme:true},"",pagePath("Home"));return()=>window.removeEventListener("popstate",syncRoute)},[]);
-useEffect(()=>{if(user&&window.location.pathname==="/signin")setPage("Home")},[user]);
+useEffect(()=>{if(user&&(window.location.pathname==="/signin"||window.location.pathname==="/sign-in"))setPage("Home")},[user]);
 useEffect(()=>{if(page!=="Study")return;const id=selectedStudyIdFromPath(window.location.pathname);if(id&&!selected){const match=sets.find(s=>s.id===id);if(match){setSelected(match);setCardIndex(0);setFlipped(false)}}},[page,selected,sets]);
 const notify=(s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),3200)};
 const speechRef=useRef<any>(null),speechBaseRef=useRef('');

@@ -1,0 +1,289 @@
+const DEFAULT_CONFIG = {
+  models: {
+    flashcardGeneration: { provider: "gemini", model: "gemini-3.5-flash-lite" },
+    quizGeneration: { provider: "gemini", model: "gemini-3.5-flash-lite" },
+    notesSummarization: { provider: "gemini", model: "gemini-3.5-flash-lite" },
+    pdfUnderstanding: { provider: "gemini", model: "gemini-3.5-flash-lite" },
+    imageToStudyMaterial: { provider: "gemini", model: "gemini-3.8-flash" },
+    generalStudyAssistant: { provider: "gemini", model: "gemini-3.5-flash-lite" },
+    difficultExplanations: { provider: "nvidia", model: "nvidia/nemotron-3-ultra-550b-a55b" },
+    complexMathReasoning: { provider: "nvidia", model: "nvidia/nemotron-3-ultra-550b-a55b" },
+    advancedProblemSolving: { provider: "nvidia", model: "nvidia/nemotron-3.5-lightning-30b-a3b" },
+    geminiFailureFallback: { provider: "nvidia", model: "nvidia/nemotron-3.5-lightning-30b-a3b" }
+  },
+  providers: {
+    gemini: { enabled: true, baseUrl: "https://generativelanguage.googleapis.com/v1beta" },
+    nvidia: { enabled: true, baseUrl: "https://integrate.api.nvidia.com/v1" }
+  },
+  dailyUserLimit: 40,
+  maxConcurrent: 4,
+  maxQueue: 100,
+  cacheTtlSeconds: 86400
+};
+
+function response(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
+}
+function configWith(saved) {
+  const config = structuredClone(DEFAULT_CONFIG);
+  if (!saved || typeof saved !== "object") return config;
+  for (const [key, value] of Object.entries(saved.models || {})) {
+    if (config.models[key] && value && ["gemini", "nvidia"].includes(value.provider) && typeof value.model === "string" && value.model.trim()) {
+      config.models[key] = { provider: value.provider, model: value.model.trim().slice(0, 160) };
+    }
+  }
+  for (const provider of ["gemini", "nvidia"]) {
+    const item = saved.providers?.[provider];
+    if (!item || typeof item !== "object") continue;
+    const host = provider === "gemini" ? "generativelanguage.googleapis.com" : "integrate.api.nvidia.com";
+    try {
+      const url = new URL(item.baseUrl || config.providers[provider].baseUrl);
+      if (url.protocol === "https:" && url.hostname === host) config.providers[provider].baseUrl = url.origin + url.pathname.replace(/\/$/, "");
+    } catch {}
+    if (typeof item.enabled === "boolean") config.providers[provider].enabled = item.enabled;
+  }
+  for (const key of ["dailyUserLimit", "maxConcurrent", "maxQueue", "cacheTtlSeconds"]) {
+    if (Number.isFinite(Number(saved[key]))) config[key] = Number(saved[key]);
+  }
+  config.dailyUserLimit = Math.max(1, Math.min(10000, Math.round(config.dailyUserLimit)));
+  config.maxConcurrent = Math.max(1, Math.min(16, Math.round(config.maxConcurrent)));
+  config.maxQueue = Math.max(1, Math.min(500, Math.round(config.maxQueue)));
+  config.cacheTtlSeconds = Math.max(0, Math.min(604800, Math.round(config.cacheTtlSeconds)));
+  return config;
+}
+function isAdmin(email, env) {
+  return Boolean(email && String(env.AI_ADMIN_EMAILS || "").split(",").map(x => x.trim().toLowerCase()).includes(String(email).toLowerCase()));
+}
+async function hash(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+}
+function parseCards(raw) {
+  const clean = String(raw || "").trim().replace(/^\x60\x60\x60(?:json)?/i, "").replace(/\x60\x60\x60$/, "").trim();
+  const parsed = JSON.parse(clean);
+  const cards = Array.isArray(parsed) ? parsed : parsed.cards;
+  if (!Array.isArray(cards)) throw new Error("AI returned no card list. Please retry.");
+  return cards.filter(x => x && typeof x.term === "string" && typeof x.definition === "string" && x.term.trim() && x.definition.trim()).slice(0, 100).map(x => ({ id: crypto.randomUUID(), term: x.term.trim().slice(0, 500), definition: x.definition.trim().slice(0, 2000), example: String(x.example || "").slice(0, 1000) }));
+}
+const transient = new Set([408, 425, 429, 500, 502, 503, 504]);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function imageData(file) {
+  const bytes = new Uint8Array(file);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+export async function gatewayRequest(request, env, user, pathname) {
+  const stub = env.AI_GATEWAY.get(env.AI_GATEWAY.idFromName("quizme-ai-gateway"));
+  let body = {};
+  if (pathname === "/api/admin/ai-config") {
+    if (request.method === "PUT") body = await request.json();
+  } else if (pathname === "/api/ai/image") {
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!file || typeof file.arrayBuffer !== "function") return new Response(JSON.stringify({ error: "Choose an image or supported document first." }), { status: 400 });
+    if (file.size > 8 * 1024 * 1024) return new Response(JSON.stringify({ error: "Files must be 8 MB or smaller." }), { status: 413 });
+    if (!["image/jpeg", "image/png", "image/webp", "text/plain", "application/pdf"].includes(file.type)) return new Response(JSON.stringify({ error: "Unsupported file type. Use JPG, PNG, WEBP, TXT or PDF." }), { status: 415 });
+    body = { title: String(form.get("title") || "Study set").slice(0, 120), mimeType: file.type, fileBase64: imageData(await file.arrayBuffer()) };
+  } else if (request.method === "POST") body = await request.json();
+  const result = await stub.fetch("https://ai-gateway/" + (pathname === "/api/admin/ai-config" ? "config" : "run"), {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pathname, method: request.method, uid: user.uid, email: user.email, emailVerified: user.emailVerified, body })
+  });
+  return result;
+}
+
+export class AiGateway {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.queue = [];
+    this.active = 0;
+    this.inflight = new Map();
+  }
+  async fetch(request) {
+    try {
+      const payload = await request.json();
+      return payload.pathname === "/api/admin/ai-config" ? await this.admin(payload) : await this.run(payload);
+    } catch (error) {
+      return response({ error: error.message || "AI request failed." }, error.status || 500);
+    }
+  }
+  async admin(payload) {
+    if (!payload.emailVerified || !isAdmin(payload.email, this.env)) return response({ error: "Admin access is not enabled for this account." }, 403);
+    if (payload.method === "GET") {
+      const config = configWith(await this.state.storage.get("config"));
+      const today = new Date().toISOString().slice(0, 10);
+      return response({ config, providers: { geminiConfigured: Boolean(this.env.GEMINI_API_KEY), nvidiaConfigured: Boolean(this.env.NVIDIA_API_KEY) }, usage: await this.state.storage.get("stats:" + today) || { gemini: { requests: 0, rateLimits: 0 }, nvidia: { requests: 0, rateLimits: 0 } } });
+    }
+    if (payload.method !== "PUT") return response({ error: "Method not allowed." }, 405);
+    const config = configWith(payload.body);
+    await this.state.storage.put("config", config);
+    return response({ config, saved: true });
+  }
+  enqueue(task, config) {
+    if (this.queue.length + this.active >= config.maxConcurrent + config.maxQueue) throw Object.assign(new Error("Quizme is busy right now. Please retry in a moment."), { status: 503 });
+    return new Promise((resolve, reject) => {
+      this.queue.push({ task, resolve, reject });
+      this.drain(config);
+    });
+  }
+  drain(config) {
+    while (this.active < config.maxConcurrent && this.queue.length) {
+      const job = this.queue.shift();
+      this.active++;
+      Promise.resolve().then(job.task).then(job.resolve, job.reject).finally(() => { this.active--; this.drain(config); });
+    }
+  }
+  async reserveUsage(uid, config) {
+    const key = "usage:" + uid + ":" + new Date().toISOString().slice(0, 10);
+    return this.state.storage.transaction(async tx => {
+      const used = Number(await tx.get(key) || 0);
+      if (used >= config.dailyUserLimit) throw Object.assign(new Error("You have reached today's AI study limit. Try again tomorrow."), { status: 429 });
+      await tx.put(key, used + 1);
+    });
+  }
+  async record(provider, status) {
+    const key = "stats:" + new Date().toISOString().slice(0, 10);
+    await this.state.storage.transaction(async tx => {
+      const stats = await tx.get(key) || { gemini: { requests: 0, rateLimits: 0 }, nvidia: { requests: 0, rateLimits: 0 } };
+      stats[provider] ||= { requests: 0, rateLimits: 0 };
+      stats[provider].requests++;
+      if (status === 429) stats[provider].rateLimits++;
+      await tx.put(key, stats);
+    });
+  }
+  async providerCall(provider, model, prompt, jsonMode, media) {
+    const config = configWith(await this.state.storage.get("config"));
+    const providerConfig = config.providers[provider];
+    const key = provider === "gemini" ? this.env.GEMINI_API_KEY : this.env.NVIDIA_API_KEY;
+    if (!providerConfig.enabled) throw Object.assign(new Error(provider + " is disabled in AI settings."), { status: 503, provider });
+    if (!key) throw Object.assign(new Error(provider + " API key is not configured as a Cloudflare Worker secret."), { status: 503, provider });
+    let last;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        let result;
+        const signal = AbortSignal.timeout(60000);
+        if (provider === "gemini") {
+          const parts = [{ text: prompt }];
+          if (media) parts.push({ inlineData: { mimeType: media.mimeType, data: media.fileBase64 } });
+          result = await fetch(providerConfig.baseUrl + "/models/" + encodeURIComponent(model) + ":generateContent", {
+            method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+            body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { temperature: 0.3, maxOutputTokens: 4096, ...(jsonMode ? { responseMimeType: "application/json" } : {}) } }), signal
+          });
+        } else {
+          const content = media?.mimeType?.startsWith("image/")
+            ? [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: "data:" + media.mimeType + ";base64," + media.fileBase64 } }]
+            : prompt;
+          result = await fetch(providerConfig.baseUrl.replace(/\/$/, "") + "/chat/completions", {
+            method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+            body: JSON.stringify({ model, messages: [{ role: "user", content }], temperature: 0.3, max_tokens: 4096, ...(jsonMode ? { response_format: { type: "json_object" } } : {}) }), signal
+          });
+        }
+        await this.record(provider, result.status);
+        if (result.ok) {
+          const data = await result.json();
+          return provider === "gemini" ? (data.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("") : (data.choices?.[0]?.message?.content || "");
+        }
+        const detail = (await result.text()).slice(0, 180);
+        last = Object.assign(new Error(provider + " request failed (" + result.status + "). " + detail), { status: result.status, provider });
+        if (!transient.has(result.status) || attempt === 2) throw last;
+      } catch (error) {
+        if (error.provider) throw error;
+        last = Object.assign(new Error(error.name === "TimeoutError" ? provider + " request timed out." : provider + " could not be reached."), { status: 503, provider });
+        if (attempt === 2) throw last;
+      }
+      await sleep(Math.min(3000, 250 * (2 ** attempt) + Math.floor(Math.random() * 150)));
+    }
+    throw last || new Error(provider + " request failed.");
+  }
+  featureFor(pathname, body) {
+    if (pathname === "/api/ai/generate") return "flashcardGeneration";
+    if (pathname === "/api/ai/image") return body.mimeType === "application/pdf" ? "pdfUnderstanding" : body.mimeType === "text/plain" ? "notesSummarization" : "imageToStudyMaterial";
+    if (pathname === "/api/ai/summarize") return "notesSummarization";
+    if (pathname === "/api/ai/quiz") return "quizGeneration";
+    const q = String(body.question || "").toLowerCase();
+    if (/\b(integral|derivative|induction proof|proof by|eigenvalue|differential equation|complex math)\b/.test(q)) return "complexMathReasoning";
+    if (/\b(advanced problem|multi[- ]step problem|solve this challenge|hardest part)\b/.test(q)) return "advancedProblemSolving";
+    if (/\b(explain in depth|deep explanation|difficult concept|advanced explanation|explain thoroughly)\b/.test(q)) return "difficultExplanations";
+    return "generalStudyAssistant";
+  }
+  async perform(payload, feature, config) {
+    const body = payload.body || {};
+    const selected = config.models[feature] || config.models.generalStudyAssistant;
+    const title = String(body.title || "Study set").trim().slice(0, 120);
+    const text = String(body.text || "").trim();
+    const cards = Array.isArray(body.cards) ? body.cards.slice(0, 100).map(c => String(c.term || "").slice(0, 300) + " — " + String(c.definition || "").slice(0, 600)).join("\n") : "";
+    const media = body.fileBase64 ? { mimeType: String(body.mimeType || "application/octet-stream"), fileBase64: body.fileBase64 } : null;
+    let prompt = "";
+    let jsonMode = true;
+    if (feature === "flashcardGeneration") {
+      if (text.length < 5) throw Object.assign(new Error("Paste a little more study material first."), { status: 400 });
+      if (text.length > 25000) throw Object.assign(new Error("Please keep source text under 25,000 characters."), { status: 413 });
+      prompt = "Create accurate educational flashcards using only the source. Return JSON {\"cards\":[{\"term\":\"...\",\"definition\":\"...\",\"example\":\"...\"}]}. Generate 4-40 cards; do not invent facts; combine duplicates. Title: " + title + "\nInstruction: " + String(body.instruction || "Make useful flashcards from this material.").slice(0, 1000) + "\nSOURCE:\n" + text;
+    } else if (feature === "imageToStudyMaterial" || feature === "pdfUnderstanding") {
+      if (!media) throw Object.assign(new Error("Choose an image or PDF first."), { status: 400 });
+      prompt = "Read this " + (feature === "pdfUnderstanding" ? "PDF" : "image") + " and create accurate educational flashcards. Return JSON {\"cards\":[{\"term\":\"...\",\"definition\":\"...\",\"example\":\"...\"}]}. Preserve exact meanings and do not guess illegible content. Aim for 4-40 cards.";
+    } else if (feature === "notesSummarization") {
+      if (!text.trim()) throw Object.assign(new Error("Add notes to summarize first."), { status: 400 });
+      if (text.length > 25000) throw Object.assign(new Error("Please keep notes under 25,000 characters."), { status: 413 });
+      prompt = "Summarize these notes for a student. Return JSON {\"summary\":\"...\"} with key points and important terms. Do not add unsupported facts.\n" + text;
+    } else if (feature === "quizGeneration") {
+      if (text.length < 5) throw Object.assign(new Error("Add study material before generating a quiz."), { status: 400 });
+      prompt = "Create 5-15 multiple choice questions from this material. Return JSON {\"questions\":[{\"question\":\"...\",\"choices\":[\"...\",\"...\",\"...\",\"...\"],\"answerIndex\":0,\"explanation\":\"...\"}]}. Exactly four choices per question.\n" + text.slice(0, 25000);
+    } else {
+      jsonMode = false;
+      const question = String(body.question || "").trim().slice(0, 1500);
+      if (!question) throw Object.assign(new Error("Type a question first."), { status: 400 });
+      prompt = "You are Quizme, a friendly study tutor. Explain clearly, stay grounded in supplied material, and acknowledge uncertainty.\nSTUDY MATERIAL:\n" + cards + "\n\nStudent asks: " + question;
+    }
+    await this.reserveUsage(payload.uid, config);
+    let answer;
+    try {
+      answer = await this.providerCall(selected.provider, selected.model, prompt, jsonMode, media);
+    } catch (firstError) {
+      const fallback = selected.provider === "gemini"
+        ? config.models.geminiFailureFallback
+        : config.models[feature].provider === "gemini" ? config.models[feature] : config.models[feature === "imageToStudyMaterial" ? "imageToStudyMaterial" : "generalStudyAssistant"];
+      if (!fallback || fallback.provider === selected.provider) throw firstError;
+      answer = await this.providerCall(fallback.provider, fallback.model, prompt, jsonMode, media);
+    }
+    if (["generalStudyAssistant", "difficultExplanations", "complexMathReasoning", "advancedProblemSolving"].includes(feature)) return { answer };
+    let parsed;
+    try { parsed = JSON.parse(String(answer).trim().replace(/^\x60\x60\x60(?:json)?/i, "").replace(/\x60\x60\x60$/, "").trim()); }
+    catch { throw new Error("AI returned data that could not be read. Please retry."); }
+    if (feature === "notesSummarization") return { summary: String(parsed.summary || "").slice(0, 12000) };
+    if (feature === "quizGeneration") {
+      if (!Array.isArray(parsed.questions) || !parsed.questions.length) throw new Error("AI returned no quiz questions.");
+      return { questions: parsed.questions.slice(0, 40) };
+    }
+    const generated = parseCards(answer);
+    if (!generated.length) throw new Error("No usable flashcards were found. Try clearer source material.");
+    return { title, cards: generated };
+  }
+  async run(payload) {
+    if (!payload.uid) return response({ error: "Please sign in to continue." }, 401);
+    const feature = this.featureFor(payload.pathname, payload.body || {});
+    if (!["flashcardGeneration", "imageToStudyMaterial", "pdfUnderstanding", "notesSummarization", "quizGeneration", "generalStudyAssistant", "difficultExplanations", "complexMathReasoning", "advancedProblemSolving"].includes(feature)) return response({ error: "Not found." }, 404);
+    const config = configWith(await this.state.storage.get("config"));
+    const body = payload.body || {};
+    const key = "cache:" + await hash(JSON.stringify({ uid: payload.uid, feature, body }));
+    if (config.cacheTtlSeconds > 0) {
+      const cached = await this.state.storage.get(key);
+      if (cached && cached.expiresAt > Date.now()) return response({ ...cached.result, cached: true });
+      if (cached) await this.state.storage.delete(key);
+    }
+    if (this.inflight.has(key)) return response(await this.inflight.get(key));
+    const pending = this.enqueue(async () => {
+      const current = configWith(await this.state.storage.get("config"));
+      const result = await this.perform(payload, feature, current);
+      if (current.cacheTtlSeconds) await this.state.storage.put(key, { expiresAt: Date.now() + current.cacheTtlSeconds * 1000, result });
+      return result;
+    }, config);
+    this.inflight.set(key, pending);
+    try { return response(await pending); }
+    finally { this.inflight.delete(key); }
+  }
+}

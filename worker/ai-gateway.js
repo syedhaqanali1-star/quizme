@@ -295,7 +295,8 @@ export class AiGateway {
   }
   async run(payload) {
     if (!payload.uid) return response({ error: "Please sign in to continue." }, 401);
-    await this.pruneExpiredCache();\n    const feature = this.featureFor(payload.pathname, payload.body || {});
+    await this.pruneExpiredCache();
+    const feature = this.featureFor(payload.pathname, payload.body || {});
     if (!["flashcardGeneration", "imageToStudyMaterial", "pdfUnderstanding", "notesSummarization", "quizGeneration", "generalStudyAssistant", "difficultExplanations", "complexMathReasoning", "advancedProblemSolving"].includes(feature)) return response({ error: "Not found." }, 404);
     const config = configWith(await this.state.storage.get("config"));
     const body = payload.body || {};

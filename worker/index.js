@@ -118,7 +118,7 @@ async function handleApi(request, env) {
     return errorResponse(request, env, error.message || "Authentication failed.", error.status || 401);
   }
   try {
-    return await gatewayRequest(request, env, user, url.pathname);
+    const routed = await gatewayRequest(request, env, user, url.pathname);\n    const payload = await routed.json().catch(() => ({ error: "AI service returned an invalid response." }));\n    return json(payload, routed.status, headers);
   } catch (error) {
     return errorResponse(request, env, error.message || "AI request failed.", error.status || 502);
   }

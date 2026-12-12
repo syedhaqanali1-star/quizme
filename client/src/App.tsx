@@ -328,7 +328,7 @@ if (!user) return <SignInPage dark={dark} busy={authBusy} error={authError} onSi
 {page==='Recent'&&<><PageHeader eyebrow="PICK UP WHERE YOU LEFT OFF" title="Recent activity" subtitle="Your recently updated study sets."/><div className="set-grid large-grid">{[...sets].sort((a,b)=>b.updatedAt-a.updatedAt).map(s=><SetCard key={s.id} s={s} onOpen={()=>openSet(s)} onDelete={()=>deleteSet(s)}/>)}</div></>}
 {page==='Favorites'&&<><PageHeader eyebrow="SAVED FOR LATER" title="Favorites" subtitle="Cards you want to revisit."/><div className="panel favorite-list">{sets.flatMap(s=>s.cards.filter(c=>c.favorite).map(c=>({...c,setTitle:s.title,setId:s.id}))).length?sets.flatMap(s=>s.cards.filter(c=>c.favorite).map(c=><div className="favorite-row" key={c.id}><Heart fill="currentColor" size={17}/><div><b>{c.term}</b><p>{c.definition}</p><small>{s.title}</small></div></div>)):<Empty title="Your favorites will live here" text="Open a study set and mark useful cards as favorites to find them quickly." action={()=>setPage('My Sets')}/>}</div></>}
 
-{page==='Settings'&&<SettingsPage user={user} dark={dark} theme={theme} onThemeChange={setTheme} onSignOut={signOut}><AiModelSettings/></SettingsPage>}
+{page==='Settings'&&<SettingsPage user={user} theme={theme} onThemeChange={setTheme} onSignOut={signOut}><AiModelSettings/></SettingsPage>}
 </div><footer className="app-footer"><span>© {new Date().getFullYear()} Quizme</span><span>Small steps. Big progress. <span className="sparkle">✦</span></span></footer></main>{toast&&<div className="toast"><Check size={17}/>{toast}</div>}</div>}
 
 const aiFeatureRows: { key: AiFeature; label: string }[] = [

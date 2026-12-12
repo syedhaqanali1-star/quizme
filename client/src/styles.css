@@ -746,3 +746,49 @@ button.treasure-chest:hover{transform:translateY(-3px);filter:brightness(1.06)}
 
 .ai-admin-panel{margin-top:18px}.ai-admin-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}.ai-admin-heading .eyebrow{margin-bottom:5px}.ai-admin-heading h3{margin-bottom:5px}.ai-admin-heading p{font-size:11px}.ai-provider-status{display:flex;flex-direction:column;gap:5px;white-space:nowrap;font-size:10px;color:var(--error)}.ai-provider-status .configured{color:var(--success)}.ai-provider-settings{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}.ai-provider-card{display:flex;flex-direction:column;gap:10px;padding:13px;border:1px solid var(--line);border-radius:12px}.ai-provider-card>label:last-child{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:9px}.ai-provider-card .field{padding:9px;font-size:10px}.ai-provider-toggle{display:flex;align-items:center;gap:8px;font-size:11px}.ai-provider-toggle input{accent-color:var(--brand)}.ai-model-settings{display:flex;flex-direction:column;gap:6px}.ai-model-row{display:grid;grid-template-columns:minmax(145px,1fr) 130px minmax(170px,1.5fr);gap:10px;align-items:center;font-size:10px;font-weight:600}.ai-model-row .field{padding:9px;font-size:10px}.ai-traffic-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:19px 0}.ai-traffic-settings label{display:flex;flex-direction:column;gap:6px;font-size:9px;font-weight:700;color:var(--muted)}.ai-traffic-settings .field{padding:9px;font-size:10px}.ai-usage-summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:15px 0;padding:12px;border-radius:10px;background:var(--surface-2);font-size:10px;color:var(--muted)}.ai-usage-summary b{color:var(--text)}.ai-saved-note{margin:10px 0;color:var(--success);font-size:11px;font-weight:700}
 @media(max-width:650px){.ai-admin-heading{flex-direction:column}.ai-provider-settings{grid-template-columns:1fr}.ai-model-row{grid-template-columns:1fr 110px}.ai-model-row>span{grid-column:1/-1}.ai-traffic-settings{grid-template-columns:1fr 1fr}}
+
+/* Editorial, mobile-first sign-in inspired by the supplied references. */
+.signin-page{min-height:100dvh;padding:28px clamp(22px,6vw,88px) 24px;background:#11120f;color:#f6f3eb;display:flex;flex-direction:column;overflow:hidden}
+.signin-header{width:min(1220px,100%);margin:0 auto 36px;display:flex;align-items:center;justify-content:space-between}
+.signin-logo{display:inline-flex;align-items:center;gap:11px;color:#f6f3eb;text-decoration:none;font-size:18px;font-weight:750;letter-spacing:-.04em}
+.signin-logo img{width:38px;height:38px;object-fit:contain}
+.signin-header-note{color:#9f9d94;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.signin-grid{width:min(1220px,100%);margin:auto;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(340px,.78fr);gap:clamp(45px,9vw,150px);align-items:center}
+.signin-story{max-width:650px}
+.signin-kicker{display:flex;align-items:center;gap:9px;color:#c7c2b5;font-size:10px;font-weight:750;letter-spacing:.16em}
+.signin-kicker>span{width:7px;height:7px;border-radius:50%;background:#e58d6c;box-shadow:0 0 16px #e58d6c99}
+.signin-story h1{margin:27px 0 16px;font:400 clamp(56px,7.6vw,106px)/.97 Georgia,'Times New Roman',serif;letter-spacing:-.065em;color:#f7f4ec}
+.signin-story h1 em{color:#e6a48a;font-weight:400}
+.signin-lede{max-width:490px;color:#aeada5;font-size:15px;line-height:1.8}
+.signin-art-card{position:relative;min-height:236px;margin-top:38px;padding:20px 22px;border:1px solid #ffffff1a;border-radius:24px;background:radial-gradient(ellipse at 78% 35%,#e58d6c24,transparent 42%),linear-gradient(140deg,#1d201b,#171916);overflow:hidden}
+.signin-art-card:after{position:absolute;content:'';width:250px;height:250px;right:16%;top:5px;border:1px solid #e58d6c24;border-radius:50%;box-shadow:0 0 0 20px #e58d6c08,0 0 0 44px #e58d6c05}
+.signin-art-top{position:relative;z-index:1;display:flex;justify-content:space-between;color:#99988f;font-size:9px;letter-spacing:.16em}
+.signin-art-top span:last-child{color:#e6a48a;font-size:18px}
+.signin-orb{position:absolute;right:22%;top:55px;z-index:1;width:90px;height:90px;display:grid;place-items:center;border-radius:28px;transform:rotate(-9deg);background:linear-gradient(145deg,#d9876b,#9e5d70);color:#fff5ee;box-shadow:0 20px 55px #b96e5938}
+.signin-art-lines{position:absolute;left:24px;right:24px;bottom:55px;display:flex;flex-direction:column;gap:9px}
+.signin-art-lines i{width:48%;height:5px;border-radius:9px;background:#ffffff17}
+.signin-art-lines i:nth-child(2){width:64%}.signin-art-lines i:nth-child(3){width:39%}.signin-art-lines i:nth-child(4){width:56%}
+.signin-art-caption{position:absolute;right:22px;bottom:20px;z-index:1;display:flex;flex-direction:column;gap:5px;text-align:right}
+.signin-art-caption b{font:400 19px Georgia,serif;color:#f3ece2}.signin-art-caption span{color:#a9a69d;font-size:10px}
+.signin-feature-list{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:23px;color:#b7b5ab;font-size:10px}
+.signin-feature-list span{display:flex;align-items:center;gap:7px}.signin-feature-list svg{color:#e6a48a}
+.signin-form-column{width:100%;max-width:440px;justify-self:end}
+.signin-form-card{padding:33px;border:1px solid #ffffff18;border-radius:24px;background:#191a17;box-shadow:0 26px 80px #0005}
+.signin-form-eyebrow{color:#e6a48a;font-size:9px;font-weight:800;letter-spacing:.16em}
+.signin-form-card h2{margin:14px 0 7px;font:400 31px/1.15 Georgia,'Times New Roman',serif;color:#f6f3eb}
+.signin-form-card>p{margin-bottom:23px;color:#a8a79f;font-size:12px;line-height:1.65}
+.signin-google-button{width:100%;min-height:52px;display:flex;align-items:center;justify-content:center;gap:11px;padding:0 16px;border:1px solid #ffffff10;border-radius:11px;background:#3c3d3b;color:white;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.signin-google-button:disabled{opacity:.65;cursor:wait}.signin-google-button>svg{margin-left:auto}
+.signin-google-button .google-mark{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:white;color:#4285f4;font-weight:850}
+.signin-divider{display:flex;align-items:center;gap:12px;margin:24px 0;color:#7d7c76;font-size:8px;letter-spacing:.15em}.signin-divider:before,.signin-divider:after{content:'';height:1px;flex:1;background:#ffffff17}
+.signin-trust{display:flex;align-items:flex-start;gap:9px;color:#b5b4ac;font-size:11px;line-height:1.65}.signin-trust svg{flex:none;color:#e6a48a}
+.signin-live-button{width:100%;min-height:43px;margin-top:19px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #ffffff20;border-radius:10px;background:transparent;color:#e1ded5;font-family:inherit;font-size:10px;font-weight:600;cursor:pointer}
+.signin-live-button:hover{background:#ffffff0a}
+.signin-legal{display:block;margin-top:19px;color:#85847e;font-size:9px;line-height:1.7;text-align:center}.signin-legal a{color:#d9a18c}
+.signin-note{display:flex;align-items:center;gap:13px;margin:19px 4px;color:#aaa99f}.signin-note>span{color:#e6a48a;font-size:20px}.signin-note p{font:13px/1.6 Georgia,serif}.signin-note b{color:#e8e4da;font-weight:400}
+.signin-footer{width:min(1220px,100%);margin:34px auto 0;padding-top:16px;border-top:1px solid #ffffff16;display:flex;justify-content:space-between;color:#87867e;font-size:9px;letter-spacing:.04em}.signin-footer b{color:#c7c2b5;font-weight:500}
+.settings-page-heading{margin:0 0 22px}
+.settings-page-heading h1{margin:6px 0;font-size:30px;letter-spacing:-.04em}
+.settings-page-heading p{margin:0}
+@media(max-width:850px){.signin-page{padding:21px 20px}.signin-header{margin-bottom:25px}.signin-grid{grid-template-columns:1fr;gap:25px}.signin-story{max-width:620px}.signin-story h1{font-size:clamp(54px,12vw,84px);margin:18px 0 12px}.signin-lede{font-size:13px}.signin-art-card{min-height:190px;margin-top:23px}.signin-form-column{max-width:620px;justify-self:center}.signin-form-card{padding:25px}.signin-footer{margin-top:17px}}
+@media(max-width:520px){.signin-page{padding:17px 16px}.signin-header{margin-bottom:24px}.signin-logo{font-size:16px}.signin-logo img{width:32px;height:32px}.signin-header-note{font-size:8px}.signin-story h1{font-size:54px}.signin-art-card{min-height:160px;padding:15px}.signin-art-caption b{font-size:16px}.signin-feature-list{gap:10px 15px;font-size:9px}.signin-form-card{padding:22px 19px}.signin-form-card h2{font-size:27px}.signin-footer{gap:12px;font-size:8px}}

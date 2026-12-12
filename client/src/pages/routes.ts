@@ -1,0 +1,36 @@
+export type RoutePage = "Home" | "My Sets" | "Create" | "Study" | "Live Games" | "Recent" | "Favorites" | "Settings" | "Assistant" | "Learn";
+
+const routes: Record<RoutePage, string> = {
+  Home: "/home",
+  "My Sets": "/sets",
+  Create: "/sets/new",
+  Study: "/study",
+  "Live Games": "/live",
+  Recent: "/recent",
+  Favorites: "/favorites",
+  Settings: "/settings",
+  Assistant: "/assistant",
+  Learn: "/learn",
+};
+
+export function pagePath(page: RoutePage, studySetId?: string) {
+  if (page === "Study" && studySetId) return `/study/${encodeURIComponent(studySetId)}`;
+  return routes[page];
+}
+
+export function selectedStudyIdFromPath(pathname: string) {
+  const match = pathname.match(/^\/study\/([^/]+)$/);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+export function pageFromPath(pathname: string): RoutePage {
+  if (pathname === "/") return "Home";
+  if (pathname === "/signin") return "Home";
+  if (pathname.startsWith("/study")) return "Study";
+  return (Object.entries(routes).find(([, path]) => path === pathname)?.[0] as RoutePage) || "Home";
+}

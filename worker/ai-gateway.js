@@ -45,7 +45,7 @@ function configWith(saved) {
   for (const key of ["dailyUserLimit", "maxConcurrent", "maxQueue", "cacheTtlSeconds"]) {
     if (Number.isFinite(Number(saved[key]))) config[key] = Number(saved[key]);
   }
-  config.dailyUserLimit = Math.max(1, Math.min(10000, Math.round(config.dailyUserLimit)));
+  config.dailyUserLimit = Math.max(1, Math.min(10000, Math.round(config.dailyUserLimit)));\n  for (const provider of ["gemini", "nvidia"]) { const limit = Number(saved.providerDailyLimits?.[provider]); if (Number.isFinite(limit)) config.providerDailyLimits[provider] = Math.max(1, Math.min(100000, Math.round(limit))); }
   config.maxConcurrent = Math.max(1, Math.min(16, Math.round(config.maxConcurrent)));
   config.maxQueue = Math.max(1, Math.min(500, Math.round(config.maxQueue)));
   config.cacheTtlSeconds = Math.max(0, Math.min(604800, Math.round(config.cacheTtlSeconds)));
@@ -116,7 +116,7 @@ export class AiGateway {
     if (payload.method === "GET") {
       const config = configWith(await this.state.storage.get("config"));
       const today = new Date().toISOString().slice(0, 10);
-      return response({ config, providers: { geminiConfigured: Boolean(this.env.GEMINI_API_KEY), nvidiaConfigured: Boolean(this.env.NVIDIA_API_KEY) }, usage: await this.state.storage.get("stats:" + today) || { gemini: { requests: 0, rateLimits: 0 }, nvidia: { requests: 0, rateLimits: 0 } } });
+      return response({ config, providers: { geminiConfigured: Boolean(this.env.GEMINI_API_KEY), nvidiaConfigured: Boolean(this.env.NVIDIA_API_KEY) }, usage: await this.state.storage.get("stats:" + today) || { gemini: { calls: 0, requests: 0, rateLimits: 0 }, nvidia: { calls: 0, requests: 0, rateLimits: 0 } } });
     }
     if (payload.method !== "PUT") return response({ error: "Method not allowed." }, 405);
     const config = configWith(payload.body);
@@ -145,11 +145,11 @@ export class AiGateway {
       await tx.put(key, used + 1);
     });
   }
-  async record(provider, status) {
+  async reserveProviderCall(provider, config) {\n    const day = new Date().toISOString().slice(0, 10);\n    const key = "providerCalls:" + day + ":" + provider;\n    await this.state.storage.transaction(async tx => {\n      const calls = Number(await tx.get(key) || 0);\n      if (calls >= config.providerDailyLimits[provider]) throw Object.assign(new Error(provider + " daily request safety limit reached. Adjust it in AI settings after checking provider quota and billing."), { status: 429, provider });\n      await tx.put(key, calls + 1);\n      const statsKey = "stats:" + day;\n      const stats = await tx.get(statsKey) || { gemini: { calls: 0, requests: 0, rateLimits: 0 }, nvidia: { calls: 0, requests: 0, rateLimits: 0 } };\n      stats[provider] ||= { calls: 0, requests: 0, rateLimits: 0 };\n      stats[provider].calls = (stats[provider].calls || 0) + 1;\n      await tx.put(statsKey, stats);\n    });\n  }\n  async record(provider, status) {
     const key = "stats:" + new Date().toISOString().slice(0, 10);
     await this.state.storage.transaction(async tx => {
-      const stats = await tx.get(key) || { gemini: { requests: 0, rateLimits: 0 }, nvidia: { requests: 0, rateLimits: 0 } };
-      stats[provider] ||= { requests: 0, rateLimits: 0 };
+      const stats = await tx.get(key) || { gemini: { calls: 0, requests: 0, rateLimits: 0 }, nvidia: { calls: 0, requests: 0, rateLimits: 0 } };
+      stats[provider] ||= { calls: 0, requests: 0, rateLimits: 0 };
       stats[provider].requests++;
       if (status === 429) stats[provider].rateLimits++;
       await tx.put(key, stats);

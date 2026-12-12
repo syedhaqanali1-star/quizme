@@ -11,6 +11,7 @@ export type AiAdminConfig = {
   models: Record<AiFeature, { provider: "gemini" | "nvidia"; model: string }>;
   providers: Record<"gemini" | "nvidia", { enabled: boolean; baseUrl: string }>;
   dailyUserLimit: number;
+  providerDailyLimits: Record<"gemini" | "nvidia", number>;
   maxConcurrent: number;
   maxQueue: number;
   cacheTtlSeconds: number;

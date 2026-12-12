@@ -13,7 +13,7 @@ type Props = {
   onEmailSignUp: (email: string, password: string, verificationToken: string) => void;
 };
 
-export function SignInPage({ dark, busy, error, onSignIn, onJoinLive, onEmailSignIn, onEmailSignUp }: Props) {
+export function SignInPage({ dark, busy, error, onSignIn, onJoinLive, onEmailSignIn, onSendEmailCode, onVerifyEmailCode, onEmailSignUp }: Props) {
   const query = new URLSearchParams(window.location.search);
   const [accountMode, setAccountMode] = useState<"signin" | "signup">(()=>query.get("signup")==="1"?"signup":"signin");
   const [signupStep, setSignupStep] = useState<"email" | "code" | "password">(()=>query.get("code")?"code":"email");

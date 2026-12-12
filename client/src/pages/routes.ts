@@ -33,6 +33,7 @@ export function selectedStudyIdFromPath(pathname: string) {
 }
 
 export function pageFromPath(pathname: string): RoutePage {
+  if (pathname === "/join") return "Live Games";
   if (pathname === "/") return "Home";
   if (pathname.startsWith("/study")) return "Study";
   return (Object.entries(routes).find(([, path]) => path === pathname)?.[0] as RoutePage) || "Home";

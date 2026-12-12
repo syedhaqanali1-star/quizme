@@ -1,6 +1,7 @@
-export type RoutePage = "Home" | "My Sets" | "Create" | "Create AI" | "Create Manual" | "Discover" | "Study" | "Live Games" | "Recent" | "Favorites" | "Settings" | "Assistant" | "Learn";
+export type RoutePage = "Login" | "Home" | "My Sets" | "Create" | "Create AI" | "Create Manual" | "Discover" | "Study" | "Live Games" | "Recent" | "Favorites" | "Settings" | "Assistant" | "Learn";
 
 const routes: Record<RoutePage, string> = {
+  Login: "/login",
   Home: "/home",
   "My Sets": "/sets",
   Create: "/sets/new",
@@ -33,7 +34,6 @@ export function selectedStudyIdFromPath(pathname: string) {
 
 export function pageFromPath(pathname: string): RoutePage {
   if (pathname === "/") return "Home";
-  if (pathname === "/signin" || pathname === "/sign-in") return "Home";
   if (pathname.startsWith("/study")) return "Study";
   return (Object.entries(routes).find(([, path]) => path === pathname)?.[0] as RoutePage) || "Home";
 }

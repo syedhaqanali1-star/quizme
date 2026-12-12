@@ -992,3 +992,60 @@ html[data-theme="dark"]{--lime:#38BDF8;--focus:#60A5FA}
 .auth-art-right .auth-brand>span b{color:var(--brand)}
 .live-game-shell{--live-bg:#F5F9FF;--live-card:#FFFFFF;--live-text:#172B4D;--live-muted:#64748B;--live-line:#DCE7F5;--live-brand:#2563EB;--live-accent:#38BDF8;background:var(--live-bg);color:var(--live-text)}
 .live-game-shell.is-dark{--live-bg:#0B1220;--live-card:#151F32;--live-text:#F1F5F9;--live-muted:#A7B7CE;--live-line:#263750;--live-brand:#3B82F6;--live-accent:#38BDF8}
+
+/* Black and light-blue surfaces. Keep cards flat and remove the old violet glow treatments. */
+:root,html[data-theme="light"]{--brand:#2563EB;--brand-dark:#1D4ED8;--brand-soft:#DBEAFE;--assistant-accent:#38BDF8;--lime:#60A5FA;--focus:#60A5FA;--shadow:0 2px 8px rgba(23,43,77,.06)}
+html[data-theme="dark"]{--bg:#05080D;--surface:#0D141E;--surface-2:#101B28;--surface-elevated:#142338;--text:#F5F9FF;--body-text:#C2D0E0;--muted:#8EA2B9;--line:#223247;--brand:#60A5FA;--brand-dark:#3B82F6;--brand-soft:#142A42;--teal:#7DD3FC;--lime:#60A5FA;--midnight:#05080D;--dark-surface:#0D141E;--dark-surface-2:#142338;--dark-border:#223247;--input-bg:#0A111A;--focus:#7DD3FC;--progress:#60A5FA;--assistant-accent:#7DD3FC;--shadow:0 3px 12px rgba(0,0,0,.22)}
+html,body,#root,.app-shell,main{background-color:var(--bg);color:var(--text)}
+/* Selected navigation had a more specific violet dark-mode rule. */
+html[data-theme="dark"] .sidebar .nav-item.active,html[data-theme="dark"] .nav-item.active{background:var(--brand-soft)!important;border-color:var(--line)!important;color:var(--brand)!important;box-shadow:inset 3px 0 0 var(--brand)!important}
+html[data-theme="light"] .sidebar .nav-item.active,html[data-theme="light"] .nav-item.active{background:var(--brand-soft)!important;border-color:var(--line)!important;color:var(--brand)!important;box-shadow:inset 3px 0 0 var(--brand)!important}
+/* Replace the old lime dark-mode primary button rule and violet gradients. */
+.btn.primary,html[data-theme="dark"] .btn.primary,.btn.primary:hover,.btn.primary:hover:not(:disabled),html[data-theme="dark"] .btn.primary:hover,.hero-create-btn,.hero-create-btn:hover{background-image:none!important;background:var(--brand)!important;border:1px solid var(--brand)!important;color:#fff!important;box-shadow:none!important;filter:none!important;transform:none!important}
+html[data-theme="dark"] .btn.primary{background:var(--brand)!important;color:#06111F!important;border-color:var(--brand)!important}
+html[data-theme="dark"] .btn.primary:hover{background:#7DB7FF!important;color:#06111F!important}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--focus)!important;outline-offset:2px;box-shadow:none!important}
+/* Make the two Create choices equal, readable, and aligned. */
+.create-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:18px}
+.create-choice-card{width:100%;min-height:220px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:13px;padding:24px;text-align:left;background:var(--surface)!important;color:var(--text)!important;border:1px solid var(--line);border-radius:18px;box-shadow:none!important;transition:border-color .15s ease,background-color .15s ease}
+.create-choice-card:hover{transform:none;box-shadow:none!important;border-color:var(--brand)}
+.create-choice-card:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.create-choice-card h2,.create-choice-card p{text-align:left;color:var(--text)}
+.create-choice-card p{color:var(--body-text);line-height:1.55;margin:0}
+.create-choice-card>.btn{align-self:flex-start;margin-top:auto}
+.tip-icon{width:44px;height:44px;background:var(--brand-soft)!important;color:var(--brand)!important;box-shadow:none!important}
+@media(max-width:680px){.create-choice-grid{grid-template-columns:1fr}.create-choice-card{min-height:190px}}
+/* Remove purple/teal/lime styling from reusable cards and decorative accents. */
+.avatar,.app .avatar{background:var(--brand)!important;color:#fff!important;box-shadow:none!important}
+.set-card,.stat-card,.practice-panel,.flashcard,.quick-card,.panel{box-shadow:none}
+.set-card::before,.set-card.green::before,.set-card.purple::before,.set-card.teal::before,.set-card.blue::before{height:2px;background:var(--brand)!important}
+.set-card.green .set-icon,.set-card.purple .set-icon,.set-card.teal .set-icon,.set-card.blue .set-icon{background:var(--brand-soft)!important;color:var(--brand)!important}
+.set-card-bottom .mini-card-stack span,html[data-theme="dark"] .set-card-bottom .mini-card-stack span{background:var(--brand)!important;border-color:var(--surface)!important}
+.quick-card,.quick-card.blue-card,.quick-card.teal-card,.quick-card.purple-card,.quick-card.brand-card,.app .quick-card.purple-card{background:var(--surface)!important;color:var(--text)!important;border:1px solid var(--line);box-shadow:none!important}
+.quick-card:hover{transform:none;box-shadow:none!important;border-color:var(--brand)}
+.quick-icon,.set-icon,.stat-icon,.empty-icon,.setting-icon{background:var(--brand-soft)!important;color:var(--brand)!important}
+.continue-panel,html[data-theme="dark"] .continue-panel,.tip-card,.assistant-intro{background:var(--surface)!important;color:var(--text)!important;box-shadow:none!important;border:1px solid var(--line)}
+.tip-card h3,.tip-card p,.tip-card li,.tip-card .muted,.assistant-intro h1,.assistant-intro h2,.assistant-intro h3,.assistant-intro p,.assistant-intro .muted{color:var(--text)!important}
+.learn-create,.practice-panel,.flashcard,.chat-body,.auth-shell,.auth-panel,.auth-art,.auth-art-right,.signin-art-card{background:var(--surface)!important;color:var(--text)!important;box-shadow:none!important}
+.learn-create-icon,.learn-space-icon,.learn-welcome-icon,.assistant-orb,.hero-orb-core,.signin-orb{background:var(--brand-soft)!important;color:var(--brand)!important;box-shadow:none!important;filter:none!important}
+.learn-space-card:before{background:var(--brand)!important}
+.learn-message.from-user .learn-message-content{background:var(--brand)!important;color:#fff!important;box-shadow:none!important}
+.auth-quote{background:var(--surface-2)!important;border-left-color:var(--brand)!important}
+.auth-quote>span,.auth-quote p,.auth-quote small,.auth-art-right .auth-brand>span,.auth-art-right .auth-brand>p{color:var(--body-text)!important}
+.auth-art-right .auth-brand>span b{color:var(--brand)!important}
+.hero-orb-core{background:var(--brand)!important;color:#fff!important}
+.dashboard-hero .sparkle{color:var(--brand)!important;text-shadow:none!important}
+/* Dark live-game pages follow the black and light-blue palette as well. */
+.live-game-shell{--live-bg:#F5F9FF;--live-card:#FFFFFF;--live-text:#172B4D;--live-muted:#64748B;--live-line:#DCE7F5;--live-brand:#2563EB;--live-accent:#38BDF8;background:var(--live-bg);color:var(--live-text)}
+.live-game-shell.is-dark{--live-bg:#05080D;--live-card:#0D141E;--live-text:#F5F9FF;--live-muted:#C2D0E0;--live-line:#223247;--live-brand:#60A5FA;--live-accent:#7DD3FC}
+.podium-card{background:var(--live-card)!important;border-color:var(--live-line)!important;box-shadow:none!important}
+.podium-name,.podium-score{color:var(--live-text)!important;text-shadow:none!important}
+
+/* Finish flattening the old neon/glow treatment. */
+.sidebar,.topbar,.dashboard-hero,.hero-orb,.hero-orb-core,.continue-panel,.tip-card,.assistant-intro,.learn-create,.practice-panel,.flashcard,.chat-body,.auth-shell,.auth-panel,.auth-art,.auth-art-right,.signin-art-card,.signin-orb,.quick-card,.set-card,.stat-card,.avatar,.assistant-orb,.learn-create-icon,.learn-space-icon,.learn-welcome-icon,.tip-icon,.treasure-chest,.target-player-card{background-image:none!important;filter:none!important}
+.sidebar,.topbar{background-color:var(--surface)!important}
+.dashboard-hero{background-color:var(--surface)!important}
+.hero-orb,.hero-orb-core,.set-card,.stat-card,.practice-panel,.flashcard,.quick-card,.learn-create,.assistant-intro{box-shadow:none!important}
+.treasure-chest,.target-player-card{background-color:var(--surface-elevated)!important;border-color:var(--brand)!important;color:var(--text)!important;box-shadow:none!important}
+.treasure-chest b,.treasure-chest small,.target-player-card,.target-player-card strong,.target-player-card .target-name,.target-player-card .target-action{color:var(--text)!important;text-shadow:none!important}
+.podium-card{border-width:1px!important}

@@ -1,4 +1,7 @@
-import { gatewayRequest } from "./ai-gateway.js";\nexport { AiGateway } from "./ai-gateway.js";\n\nconst DEFAULT_ORIGINS = [
+import { gatewayRequest } from "./ai-gateway.js";
+export { AiGateway } from "./ai-gateway.js";
+
+const DEFAULT_ORIGINS = [
   "https://quizme.syedhaqanali.workers.dev",
   "https://quizme.webryxo.com",
   "http://localhost:5173",

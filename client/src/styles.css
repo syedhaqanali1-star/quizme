@@ -1049,3 +1049,42 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .treasure-chest,.target-player-card{background-color:var(--surface-elevated)!important;border-color:var(--brand)!important;color:var(--text)!important;box-shadow:none!important}
 .treasure-chest b,.treasure-chest small,.target-player-card,.target-player-card strong,.target-player-card .target-name,.target-player-card .target-action{color:var(--text)!important;text-shadow:none!important}
 .podium-card{border-width:1px!important}
+
+/* Neutral Claude-style dark surfaces with QuizMe light-blue accents. */
+html[data-theme="dark"]{
+  --bg:#111111;
+  --surface:#1F1F1F;
+  --surface-2:#272727;
+  --surface-elevated:#303030;
+  --text:#F4F4F5;
+  --body-text:#D4D4D8;
+  --muted:#A1A1AA;
+  --line:#3A3A3A;
+  --brand:#8CC8FF;
+  --brand-dark:#60A5FA;
+  --brand-soft:#263746;
+  --teal:#8CC8FF;
+  --lime:#8CC8FF;
+  --midnight:#111111;
+  --dark-surface:#1F1F1F;
+  --dark-surface-2:#272727;
+  --dark-border:#3A3A3A;
+  --input-bg:#292929;
+  --focus:#8CC8FF;
+  --progress:#60A5FA;
+  --assistant-accent:#8CC8FF;
+  --shadow:0 3px 12px rgba(0,0,0,.2)
+}
+html[data-theme="dark"] body,
+html[data-theme="dark"] #root,
+html[data-theme="dark"] .app-shell,
+html[data-theme="dark"] main{background-color:var(--bg);color:var(--text)}
+html[data-theme="dark"] .live-game-shell.is-dark{
+  --live-bg:#111111;
+  --live-card:#1F1F1F;
+  --live-text:#F4F4F5;
+  --live-muted:#A1A1AA;
+  --live-line:#3A3A3A;
+  --live-brand:#8CC8FF;
+  --live-accent:#8CC8FF
+}

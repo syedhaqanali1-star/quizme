@@ -288,7 +288,7 @@ export class LiveRoom {
       players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null })),
       leaderboard: [...room.players.values()].sort((a, b) => b.score - a.score).map((player) => ({
         id: player.id, nickname: player.nickname, score: player.score,
-        ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0 } : {}),
+        ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0, questionCount: player.questionCount || 0 } : {}),
       })),
       ...(includeResults ? {
         questionStats: room.questions.map((question) => {

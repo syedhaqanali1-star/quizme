@@ -367,7 +367,7 @@ export class LiveRoom {
     let team = !forceNew ? [...room.teams.values()].find((candidate) => candidate.memberIds.length < room.teamSize && !candidate.raceFinishedAt) : null;
     if (!team) {
       const number = room.teams.size + 1;
-      team = { id: crypto.randomUUID(), name: room.teamSize === 1 ? player.nickname : `Team ${number}`, memberIds: [], score: 0, correct: 0, incorrect: 0, totalTime: 0, raceIndex: 0, raceStartedAt: room.raceStartedAt || Date.now(), raceFinishedAt: null, finishedInMs: null, attempted: new Set() };
+      team = { id: crypto.randomUUID(), name: room.teamSize === 1 ? player.nickname : `Team ${number}`, memberIds: [], score: 0, correct: 0, incorrect: 0, totalTime: 0, raceIndex: 0, questionOrder: this.shuffledRaceOrder(room.questions.length), raceStartedAt: room.raceStartedAt || Date.now(), raceFinishedAt: null, finishedInMs: null, attempted: new Set() };
       room.teams.set(team.id, team);
     }
     team.memberIds.push(player.id);
@@ -376,11 +376,21 @@ export class LiveRoom {
     return team;
   }
 
+  shuffledRaceOrder(count) {
+    const order = Array.from({ length: count }, (_, index) => index);
+    for (let index = order.length - 1; index > 0; index--) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [order[index], order[swapIndex]] = [order[swapIndex], order[index]];
+    }
+    return order;
+  }
+
   sendRaceQuestion(room, player) {
     const team = room.teams?.get(player?.teamId);
     if (!player?.ws || room.status !== "playing" || !team || team.raceFinishedAt) return;
     const index = team.raceIndex || 0;
-    const source = room.questions[index];
+    const questionIndex = team.questionOrder?.[index] ?? index;
+    const source = room.questions[questionIndex];
     if (!source) return this.finishRaceTeam(room, team);
     const activeMembers = team.memberIds.map((id) => room.players.get(id)).filter((member) => member?.connected);
     const answerHolderId = activeMembers[index % Math.max(activeMembers.length, 1)]?.id || player.id;
@@ -388,11 +398,11 @@ export class LiveRoom {
     const choices = isAnswerHolder ? source.choices : source.choices.filter((_, choiceIndex) => choiceIndex !== source.correctIndex);
     const shuffled = choices.map((text) => ({ text, correct: isAnswerHolder && text === source.choices[source.correctIndex] })).sort(() => Math.random() - 0.5);
     player.answer = null;
-    player.activeQuestion = { questionId: index, prompt: source.prompt, choices: shuffled.map((choice) => choice.text), correctIndex: shuffled.findIndex((choice) => choice.correct) };
+    player.activeQuestion = { questionId: questionIndex, raceIndex: index, prompt: source.prompt, choices: shuffled.map((choice) => choice.text), correctIndex: shuffled.findIndex((choice) => choice.correct) };
     player.questionStarted = Date.now();
     player.questionCount = index + 1;
     player.score = team.score;
-    this.send(player.ws, "raceQuestion", { question: { prompt: source.prompt, choices: player.activeQuestion.choices }, index, total: room.questions.length, teamId: team.id, teamName: team.name, teamSize: room.teamSize, teamScore: team.score, completedQuestions: team.raceIndex, room: this.roomView(room) });
+    this.send(player.ws, "raceQuestion", { question: { prompt: source.prompt, choices: player.activeQuestion.choices }, index, questionIndex, total: room.questions.length, teamId: team.id, teamName: team.name, teamSize: room.teamSize, teamScore: team.score, completedQuestions: team.raceIndex, room: this.roomView(room) });
   }
 
   sendRaceTeamQuestion(room, team) {
@@ -420,7 +430,7 @@ export class LiveRoom {
     team.totalTime = (team.totalTime || 0) + elapsed;
     player.totalTime = (player.totalTime || 0) + elapsed;
     player.answers ||= [];
-    player.answers[question.questionId] = { prompt: question.prompt, selectedText: question.choices[choice], correctText: question.correctIndex >= 0 ? question.choices[question.correctIndex] : "Not shown to this teammate", correct, score: correct ? 1000 : 0 };
+    player.answers[question.raceIndex ?? question.questionId] = { prompt: question.prompt, selectedText: question.choices[choice], correctText: question.correctIndex >= 0 ? question.choices[question.correctIndex] : "Not shown to this teammate", correct, score: correct ? 1000 : 0 };
     const stat = room.questionStats?.[question.questionId];
     if (stat) { stat.attempts++; stat.totalTime += elapsed; if (correct) stat.correct++; }
     player.activeQuestion = null;
@@ -647,7 +657,7 @@ export class LiveRoom {
         const team = room.teams?.get(player?.teamId);
         this.send(ws, "raceProgress", { room: this.roomView(room) });
         if (room.status === "playing" && team && !team.raceFinishedAt) {
-          if (player.activeQuestion) this.send(ws, "raceQuestion", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: team.raceIndex || 0, total: room.questions.length, teamId: team.id, teamName: team.name, teamScore: team.score, completedQuestions: team.raceIndex || 0, room: this.roomView(room) });
+          if (player.activeQuestion) this.send(ws, "raceQuestion", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: team.raceIndex || 0, questionIndex: player.activeQuestion.questionId, total: room.questions.length, teamId: team.id, teamName: team.name, teamScore: team.score, completedQuestions: team.raceIndex || 0, room: this.roomView(room) });
           else this.send(ws, "raceTeamWait", { index: team.raceIndex || 0, total: room.questions.length, teamId: team.id, teamName: team.name, room: this.roomView(room) });
         }
       } else this.send(ws, room.status === "lobby" ? "lobby" : "scores", { room: this.roomView(room) });
@@ -664,7 +674,7 @@ export class LiveRoom {
         }
         if (room.gameMode === 'race') {
           room.status = 'playing'; room.endsAt = null; room.raceStartedAt = Date.now();
-          for (const team of room.teams.values()) { team.raceIndex = 0; team.raceStartedAt = room.raceStartedAt; team.raceFinishedAt = null; team.finishedInMs = null; team.score = 0; team.correct = 0; team.incorrect = 0; team.totalTime = 0; team.attempted.clear(); }
+          for (const team of room.teams.values()) { team.raceIndex = 0; team.questionOrder = this.shuffledRaceOrder(room.questions.length); team.raceStartedAt = room.raceStartedAt; team.raceFinishedAt = null; team.finishedInMs = null; team.score = 0; team.correct = 0; team.incorrect = 0; team.totalTime = 0; team.attempted.clear(); }
           for (const player of room.players.values()) { player.raceIndex = 0; player.raceStartedAt = room.raceStartedAt; player.raceFinishedAt = null; player.finishedInMs = null; player.answers = []; player.correct = 0; player.incorrect = 0; player.score = 0; player.totalTime = 0; }
           for (const team of room.teams.values()) this.sendRaceTeamQuestion(room, team);
           this.broadcast(room, "raceProgress");

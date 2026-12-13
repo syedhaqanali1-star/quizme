@@ -301,7 +301,7 @@ function connectGame(role: 'host' | 'player' = gameRole || 'player') {
     else if(m.type==='joined'){setLivePlayerId(m.playerId||'');setGameStatus('lobby');setGameData(m)}
     else if(m.type==='timer'){if(typeof m.endsAt==='number')setGameEndsAt(m.endsAt);else if(typeof m.remainingSeconds==='number')setGameRemaining(m.remainingSeconds)}
     else if(['lobby','scores'].includes(m.type)){setGameData(m.room);if(typeof m.room?.endsAt==='number')setGameEndsAt(m.room.endsAt);setGameStatus(m.room.status||'lobby')}
-    else if(m.type==='raceQuestion'){setGameData(m.room);if(role==='player'){setGameQuestion({...m.question,index:m.index,total:m.total,teamName:m.teamName,teamId:m.teamId,phase:'question'});setGameAnswer(null)}setGameStatus('playing')}
+    else if(m.type==='raceQuestion'){setGameData(m.room);if(role==='player'){setGameQuestion({...m.question,index:m.index,total:m.total,teamName:m.teamName,teamId:m.teamId,questionId:m.questionIndex,phase:'question'});setGameAnswer(null)}setGameStatus('playing')}
     else if(m.type==='raceAnswer'){setGameAnswer(m);setGameData((d:any)=>d?{...d,myScore:m.score}:d)}
     else if(m.type==='raceComplete'){setGameAnswer(m);setGameData((d:any)=>d?{...d,myScore:m.score,playerResult:{...(d.playerResult||{}),...m}}:d);setGameQuestion({phase:'raceWait',index:m.completedQuestions-1,total:m.total});setGameStatus('playing')}
     else if(m.type==='raceMiss'){setGameAnswer({wrong:true,answeredBy:m.answeredBy,teamScore:m.teamScore});setGameData((d:any)=>d?{...d,myScore:0}:d)}

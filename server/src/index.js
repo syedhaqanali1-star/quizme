@@ -702,20 +702,44 @@ function broadcast(room, type, extra = {}) {
     ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000))
     : null;
 
-  const payload = JSON.stringify({
+  const playerStats = [...room.players.values()].map((player) => {
+    const answers = player.answers.filter(Boolean);
+    return {
+      id: player.id,
+      nickname: player.nickname,
+      score: player.score,
+      correct: player.correct,
+      totalAnswered: answers.length,
+      accuracy: answers.length ? Math.round((player.correct / answers.length) * 100) : 0,
+      answers,
+    };
+  });
+  const questionStats = room.questions.map((question, index) => {
+    const stats = room.questionStats[index];
+    return {
+      prompt: question.prompt,
+      answeredCount: stats.answered,
+      correctCount: stats.correct,
+      accuracy: stats.answered ? Math.round((stats.correct / stats.answered) * 100) : 0,
+    };
+  });
+  const answeredTotal = questionStats.reduce((total, question) => total + question.answeredCount, 0);
+  const correctTotal = questionStats.reduce((total, question) => total + question.correctCount, 0);
+
+  const payload = {
     type,
     ...extra,
     room: {
       pin: room.pin,
+      setTitle: room.setTitle,
+      createdAt: room.createdAt,
       status: room.status,
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
       endsAt: room.endsAt || null,
       remainingSeconds,
-      questions: room.questions.map((question) => ({
-        prompt: question.prompt,
-        choices: question.choices,
-      })),
+      questions: room.questions.map((question) => ({ prompt: question.prompt, choices: question.choices })),
+      questionStats,
       players: [...room.players.values()].map((player) => ({
         id: player.id,
         nickname: player.nickname,
@@ -730,16 +754,28 @@ function broadcast(room, type, extra = {}) {
           score: player.score,
         })),
     },
-  });
+  };
 
   for (const player of room.players.values()) {
     if (player.ws?.readyState === 1) {
-      player.ws.send(payload);
+      player.ws.send(JSON.stringify({
+        ...payload,
+        playerResult: type === 'finished' ? playerStats.find((item) => item.id === player.id) : undefined,
+      }));
     }
   }
 
   if (room.hostWs?.readyState === 1) {
-    room.hostWs.send(payload);
+    room.hostWs.send(JSON.stringify({
+      ...payload,
+      hostStats: {
+        players: playerStats,
+        questions: questionStats,
+        answeredTotal,
+        correctTotal,
+        classAccuracy: answeredTotal ? Math.round((correctTotal / answeredTotal) * 100) : 0,
+      },
+    }));
   }
 }
 
@@ -769,6 +805,27 @@ function cleanupRoom(room) {
       rooms.delete(room.pin);
     }
   }, 45 * 60 * 1000);
+}
+
+function advanceRoomQuestion(room) {
+  if (room.status !== 'playing') return;
+  if ((room.endsAt && Date.now() >= room.endsAt) || room.questionIndex + 1 >= room.questions.length) {
+    room.status = 'finished';
+    broadcast(room, 'finished');
+    cleanupRoom(room);
+    return;
+  }
+  room.questionIndex++;
+  for (const player of room.players.values()) {
+    player.answer = null;
+    player.chestReady = false;
+  }
+  room.questionStarted = Date.now();
+  broadcast(room, 'question', {
+    question: room.questions[room.questionIndex],
+    index: room.questionIndex,
+    total: room.questions.length,
+  });
 }
 
 wss.on('connection', (ws) => {
@@ -842,8 +899,11 @@ wss.on('connection', (ws) => {
 
         const room = {
           pin,
+          setTitle: String(message.setTitle || 'Live game').slice(0, 120),
+          createdAt: Date.now(),
           status: 'lobby',
           questions,
+          questionStats: questions.map(() => ({ answered: 0, correct: 0 })),
           questionIndex: -1,
           players: new Map(),
           hostWs: ws,
@@ -914,6 +974,8 @@ wss.on('connection', (ws) => {
           correct: 0,
           incorrect: 0,
           totalTime: 0,
+          answers: [],
+          chestReady: false,
         };
 
         room.players.set(id, player);
@@ -940,6 +1002,8 @@ wss.on('connection', (ws) => {
             total: room.questions.length,
             room: {
               pin: room.pin,
+              setTitle: room.setTitle,
+              createdAt: room.createdAt,
               status: room.status,
               questionIndex: room.questionIndex,
               durationMinutes: room.durationMinutes,
@@ -950,9 +1014,12 @@ wss.on('connection', (ws) => {
                     Math.ceil((room.endsAt - Date.now()) / 1000)
                   )
                 : null,
-              questions: room.questions.map((item) => ({
-                prompt: item.prompt,
-                choices: item.choices,
+              questions: room.questions.map((item) => ({ prompt: item.prompt, choices: item.choices })),
+              questionStats: room.questionStats.map((stats, index) => ({
+                prompt: room.questions[index].prompt,
+                answeredCount: stats.answered,
+                correctCount: stats.correct,
+                accuracy: stats.answered ? Math.round((stats.correct / stats.answered) * 100) : 0,
               })),
               players: [...room.players.values()].map((item) => ({
                 id: item.id,
@@ -1007,35 +1074,7 @@ wss.on('connection', (ws) => {
 
         if (message.type === 'next') {
           if (room.status !== 'playing') return;
-
-          if (room.endsAt && Date.now() >= room.endsAt) {
-            room.status = 'finished';
-            broadcast(room, 'finished');
-            cleanupRoom(room);
-            return;
-          }
-
-          if (room.questionIndex + 1 >= room.questions.length) {
-            room.status = 'finished';
-            broadcast(room, 'finished');
-            cleanupRoom(room);
-            return;
-          }
-
-          room.questionIndex++;
-
-          for (const player of room.players.values()) {
-            player.answer = null;
-          }
-
-          room.questionStarted = Date.now();
-
-          broadcast(room, 'question', {
-            question: room.questions[room.questionIndex],
-            index: room.questionIndex,
-            total: room.questions.length,
-          });
-
+          advanceRoomQuestion(room);
           return;
         }
 
@@ -1044,6 +1083,32 @@ wss.on('connection', (ws) => {
           rooms.delete(room.pin);
           return;
         }
+      }
+
+      if (client.role === 'player' && message.type === 'pickChest') {
+        const player = room.players.get(client.playerId);
+        const chestIndex = Number(message.index);
+        if (!player || player.answer === null || !player.answers[room.questionIndex]?.correct || player.chestReady || !Number.isInteger(chestIndex) || chestIndex < 0 || chestIndex > 2) return;
+        const prizes = [100, 300, 750].sort(() => Math.random() - 0.5);
+        player.score += prizes[chestIndex];
+        player.chestReady = true;
+        send(ws, 'chestResult', {
+          score: player.score,
+          rewards: prizes.map((amount, index) => ({
+            index,
+            picked: index === chestIndex,
+            result: index === chestIndex ? `You found ${amount} bonus points!` : `${amount} bonus points`,
+          })),
+        });
+        broadcast(room, 'scores');
+        return;
+      }
+
+      if (client.role === 'player' && message.type === 'continueGame') {
+        const player = room.players.get(client.playerId);
+        if (!player?.chestReady) return;
+        advanceRoomQuestion(room);
+        return;
       }
 
       // Player answers a multiple-choice question.
@@ -1071,14 +1136,27 @@ wss.on('connection', (ws) => {
         }
 
         const elapsed = Math.max(0, Date.now() - room.questionStarted);
+        const isCorrect = answer === question.correctIndex;
 
         player.answer = answer;
         player.totalTime += elapsed;
+        player.answers[room.questionIndex] = {
+          questionIndex: room.questionIndex,
+          prompt: question.prompt,
+          selectedText: question.choices[answer],
+          correctText: question.choices[question.correctIndex],
+          correct: isCorrect,
+        };
+        room.questionStats[room.questionIndex].answered++;
 
-        if (answer === question.correctIndex) {
+        if (isCorrect) {
           player.correct++;
+          room.questionStats[room.questionIndex].correct++;
           player.score +=
             1000 + Math.max(0, Math.round(500 * (1 - elapsed / 20000)));
+          send(ws, 'chestOffer', {
+            chests: [0, 1, 2].map((id) => ({ id, label: `Chest ${id + 1}` })),
+          });
         } else {
           player.incorrect++;
         }

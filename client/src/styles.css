@@ -1176,3 +1176,9 @@ html[data-theme="dark"] .live-game-shell.is-dark{
 /* Keep solo-player results compact when the podium has only one entry. */
 .podium-reveal:has(.podium-card:only-child){grid-template-columns:minmax(230px,390px);justify-content:center;align-items:center;min-height:clamp(270px,34vh,340px);padding-top:10px}
 .podium-reveal .podium-card:only-child{grid-column:1;order:1;min-height:clamp(235px,29vh,290px)}
+
+/* Keep AI prompt suggestions legible in both themes. */
+.suggestion-list button,.suggestion-list button:visited{color:var(--text)!important;background:var(--surface)!important;border:1px solid var(--line)!important;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.suggestion-list button:hover{color:var(--brand)!important;background:var(--brand-soft)!important;border-color:var(--brand)!important}
+.suggestion-list button svg{flex:none;color:var(--brand)}
+html[data-theme="light"] .suggestion-list button{color:#172B4D!important}

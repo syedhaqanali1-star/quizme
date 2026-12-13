@@ -36,7 +36,9 @@ export function selectedStudyIdFromPath(pathname: string) {
 
 export function pageFromPath(pathname: string): RoutePage {
   if (pathname === "/signup") return "Login";
-  if (pathname === "/join") return "Live Games";
+  if (pathname === "/join" || pathname === "/host" || pathname === "/live") return "Live Games";
+  if (pathname.startsWith("/sets/new/ai")) return "Create AI";
+  if (pathname.startsWith("/sets/new/manual") || /^\/sets\/[^/]+\/edit$/.test(pathname)) return "Create Manual";
   if (pathname === "/") return "Home";
   if (pathname.startsWith("/set/")) return "Set Details";
   if (pathname.startsWith("/study")) return "Study";

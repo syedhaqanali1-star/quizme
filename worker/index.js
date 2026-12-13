@@ -277,6 +277,14 @@ export class LiveRoom {
   }
 
   roomView(room, includeResults = false) {
+    const players = [...room.players.values()];
+    const raceTeams = [...(room.teams?.values() || [])];
+    const leaderboard = room.gameMode === "race"
+      ? raceTeams.sort((a, b) => (Number(Boolean(b.raceFinishedAt)) - Number(Boolean(a.raceFinishedAt))) || (a.finishedInMs ?? Number.MAX_SAFE_INTEGER) - (b.finishedInMs ?? Number.MAX_SAFE_INTEGER) || b.score - a.score).map((team) => {
+        const answered = (team.correct || 0) + (team.incorrect || 0);
+        return { id: team.id, teamId: team.id, nickname: team.name, score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), ...(includeResults ? { correct: team.correct || 0, incorrect: team.incorrect || 0, answered, accuracy: answered ? Math.round((team.correct || 0) / answered * 100) : 0, totalTimeMs: team.totalTime || 0, questionCount: team.raceIndex || 0 } : {}) };
+      })
+      : players.sort((a, b) => b.score - a.score).map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0, questionCount: player.questionCount || 0 } : {}) }));
     return {
       pin: room.pin,
       setTitle: room.setTitle || "QuizMe game",
@@ -287,16 +295,14 @@ export class LiveRoom {
       status: room.status,
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
+      teamSize: room.teamSize || 1,
       endsAt: room.endsAt || null,
       raceStartedAt: room.gameMode === "race" ? room.raceStartedAt || null : null,
       totalQuestions: room.questions.length,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { completedQuestions: player.raceIndex || 0, raceFinished: Boolean(player.raceFinishedAt), finishedInMs: player.finishedInMs || null } : {}) })),
-      leaderboard: [...room.players.values()].sort((a, b) => room.gameMode === "race" ? (Number(Boolean(b.raceFinishedAt)) - Number(Boolean(a.raceFinishedAt))) || (a.finishedInMs ?? Number.MAX_SAFE_INTEGER) - (b.finishedInMs ?? Number.MAX_SAFE_INTEGER) || b.score - a.score : b.score - a.score).map((player) => ({
-        id: player.id, nickname: player.nickname, score: player.score,
-        ...(room.gameMode === "race" ? { completedQuestions: player.raceIndex || 0, raceFinished: Boolean(player.raceFinishedAt), finishedInMs: player.finishedInMs || null } : {}),
-        ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0, questionCount: player.questionCount || 0 } : {}),
-      })),
+      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}) }; }),
+      teams: room.gameMode === "race" ? raceTeams.map((team) => ({ id: team.id, name: team.name, memberIds: team.memberIds, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null })) : [],
+      leaderboard,
       ...(includeResults ? {
         questionStats: room.questions.map((question) => {
           const stat = room.questionStats?.[question.id] || { attempts: 0, correct: 0, totalTime: 0 };
@@ -319,15 +325,16 @@ export class LiveRoom {
     for (const player of room.players.values()) {
       try {
         if (player.ws?.readyState === WebSocket.OPEN) {
+          const raceTeam = room.gameMode === "race" ? room.teams?.get(player.teamId) : null;
           const playerPayload = type === "finished" ? JSON.stringify({
             type, ...extra, room: resultPayload,
             playerResult: {
-              id: player.id, nickname: player.nickname, score: player.score,
-              correct: player.correct || 0, incorrect: player.incorrect || 0,
-              totalAnswered: (player.correct || 0) + (player.incorrect || 0),
-              accuracy: player.correct + player.incorrect ? Math.round(player.correct / (player.correct + player.incorrect) * 100) : 0,
+              id: player.id, nickname: player.nickname, teamId: raceTeam?.id || null, teamName: raceTeam?.name || null, score: raceTeam?.score ?? player.score,
+              correct: raceTeam?.correct ?? (player.correct || 0), incorrect: raceTeam?.incorrect ?? (player.incorrect || 0),
+              totalAnswered: raceTeam ? (raceTeam.correct || 0) + (raceTeam.incorrect || 0) : (player.correct || 0) + (player.incorrect || 0),
+              accuracy: raceTeam ? (raceTeam.correct + raceTeam.incorrect ? Math.round(raceTeam.correct / (raceTeam.correct + raceTeam.incorrect) * 100) : 0) : (player.correct + player.incorrect ? Math.round(player.correct / (player.correct + player.incorrect) * 100) : 0),
               answers: player.answers || [],
-              ...(room.gameMode === "race" ? { completedQuestions: player.raceIndex || 0, raceFinished: Boolean(player.raceFinishedAt), finishedInMs: player.finishedInMs || null } : {}),
+              ...(room.gameMode === "race" ? { completedQuestions: raceTeam?.raceIndex || 0, raceFinished: Boolean(raceTeam?.raceFinishedAt), finishedInMs: raceTeam?.finishedInMs || null } : {}),
             },
           }) : hostPayload;
           player.ws.send(playerPayload);
@@ -356,49 +363,82 @@ export class LiveRoom {
     this.send(player.ws, "question", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: player.questionCount - 1, total: room.questions.length, room: this.roomView(room) });
   }
 
+  assignRaceTeam(room, player, forceNew = false) {
+    let team = !forceNew ? [...room.teams.values()].find((candidate) => candidate.memberIds.length < room.teamSize && !candidate.raceFinishedAt) : null;
+    if (!team) {
+      const number = room.teams.size + 1;
+      team = { id: crypto.randomUUID(), name: room.teamSize === 1 ? player.nickname : `Team ${number}`, memberIds: [], score: 0, correct: 0, incorrect: 0, totalTime: 0, raceIndex: 0, raceStartedAt: room.raceStartedAt || Date.now(), raceFinishedAt: null, finishedInMs: null, attempted: new Set() };
+      room.teams.set(team.id, team);
+    }
+    team.memberIds.push(player.id);
+    player.teamId = team.id;
+    player.score = team.score;
+    return team;
+  }
+
   sendRaceQuestion(room, player) {
-    if (!player?.ws || room.status !== "playing" || player.raceFinishedAt) return;
-    const index = player.raceIndex || 0;
+    const team = room.teams?.get(player?.teamId);
+    if (!player?.ws || room.status !== "playing" || !team || team.raceFinishedAt) return;
+    const index = team.raceIndex || 0;
     const source = room.questions[index];
-    if (!source) return this.finishRacePlayer(room, player);
+    if (!source) return this.finishRaceTeam(room, team);
+    const activeMembers = team.memberIds.map((id) => room.players.get(id)).filter((member) => member?.connected);
+    const answerHolderId = activeMembers[index % Math.max(activeMembers.length, 1)]?.id || player.id;
+    const isAnswerHolder = answerHolderId === player.id;
+    const choices = isAnswerHolder ? source.choices : source.choices.filter((_, choiceIndex) => choiceIndex !== source.correctIndex);
+    const shuffled = choices.map((text) => ({ text, correct: isAnswerHolder && text === source.choices[source.correctIndex] })).sort(() => Math.random() - 0.5);
     player.answer = null;
-    player.activeQuestion = { questionId: index, prompt: source.prompt, choices: source.choices, correctIndex: source.correctIndex };
+    player.activeQuestion = { questionId: index, prompt: source.prompt, choices: shuffled.map((choice) => choice.text), correctIndex: shuffled.findIndex((choice) => choice.correct) };
     player.questionStarted = Date.now();
     player.questionCount = index + 1;
-    this.send(player.ws, "raceQuestion", { question: { prompt: source.prompt, choices: source.choices }, index, total: room.questions.length, room: this.roomView(room) });
+    player.score = team.score;
+    this.send(player.ws, "raceQuestion", { question: { prompt: source.prompt, choices: player.activeQuestion.choices }, index, total: room.questions.length, teamId: team.id, teamName: team.name, teamSize: room.teamSize, teamScore: team.score, completedQuestions: team.raceIndex, room: this.roomView(room) });
   }
 
-  finishRacePlayer(room, player) {
-    if (player.raceFinishedAt) return;
-    player.raceFinishedAt = Date.now();
-    player.finishedInMs = Math.max(0, player.raceFinishedAt - player.raceStartedAt);
-    player.activeQuestion = null;
-    player.answer = null;
-    this.send(player.ws, "raceComplete", { completedQuestions: player.raceIndex || room.questions.length, total: room.questions.length, finishedInMs: player.finishedInMs, score: player.score, accuracy: player.correct + player.incorrect ? Math.round(player.correct / (player.correct + player.incorrect) * 100) : 0 });
-    this.action(room, `${player.nickname} finished the race in ${(player.finishedInMs / 1000).toFixed(1)} seconds.`);
-    if ([...room.players.values()].filter((entry) => entry.connected).every((entry) => entry.raceFinishedAt)) this.finishRoom(room);
+  sendRaceTeamQuestion(room, team) {
+    for (const id of team.memberIds) { const player = room.players.get(id); if (player?.connected) this.sendRaceQuestion(room, player); }
   }
 
-  recordRaceAnswer(room, player, choice, ws) {
+  finishRaceTeam(room, team) {
+    if (team.raceFinishedAt) return;
+    team.raceFinishedAt = Date.now();
+    team.finishedInMs = Math.max(0, team.raceFinishedAt - team.raceStartedAt);
+    team.memberIds.forEach((id) => { const player = room.players.get(id); if (player) { player.activeQuestion = null; player.answer = null; player.score = team.score; if (player.ws) this.send(player.ws, "raceComplete", { completedQuestions: team.raceIndex || room.questions.length, total: room.questions.length, finishedInMs: team.finishedInMs, score: team.score, accuracy: team.correct + team.incorrect ? Math.round(team.correct / (team.correct + team.incorrect) * 100) : 0, teamId: team.id, teamName: team.name }); } });
+    this.action(room, `${team.name} finished the race in ${(team.finishedInMs / 1000).toFixed(1)} seconds.`);
+    const activeTeams = [...room.teams.values()].filter((entry) => entry.memberIds.some((id) => room.players.get(id)?.connected));
+    if (activeTeams.length && activeTeams.every((entry) => entry.raceFinishedAt)) this.finishRoom(room);
+  }
+
+  recordRaceAnswer(room, player, choice, questionIndex, ws) {
+    const team = room.teams?.get(player?.teamId);
     const question = player?.activeQuestion;
-    if (room.status !== "playing" || !player || player.raceFinishedAt || player.answer !== null || !question) return;
+    if (room.status !== "playing" || !player || !team || team.raceFinishedAt || !question || questionIndex !== team.raceIndex || team.attempted.has(player.id)) return;
     if (!Number.isInteger(choice) || choice < 0 || choice >= question.choices.length) return;
     const elapsed = Math.max(0, Date.now() - player.questionStarted);
     const correct = choice === question.correctIndex;
-    player.answer = choice;
+    team.attempted.add(player.id);
+    team.totalTime = (team.totalTime || 0) + elapsed;
     player.totalTime = (player.totalTime || 0) + elapsed;
     player.answers ||= [];
-    player.answers[question.questionId] = { prompt: question.prompt, selectedText: question.choices[choice], correctText: question.choices[question.correctIndex], correct, score: correct ? 1000 : 0 };
+    player.answers[question.questionId] = { prompt: question.prompt, selectedText: question.choices[choice], correctText: question.correctIndex >= 0 ? question.choices[question.correctIndex] : "Not shown to this teammate", correct, score: correct ? 1000 : 0 };
     const stat = room.questionStats?.[question.questionId];
     if (stat) { stat.attempts++; stat.totalTime += elapsed; if (correct) stat.correct++; }
-    if (correct) { player.correct = (player.correct || 0) + 1; player.score += 1000; }
-    else player.incorrect = (player.incorrect || 0) + 1;
-    player.raceIndex = (player.raceIndex || 0) + 1;
-    player.answer = null;
     player.activeQuestion = null;
-    this.send(ws, "raceAnswer", { correct, correctText: question.choices[question.correctIndex], score: player.score, completedQuestions: player.raceIndex });
-    if (player.raceIndex >= room.questions.length) this.finishRacePlayer(room, player);
-    else this.sendRaceQuestion(room, player);
+    if (correct) {
+      team.correct++; player.correct = (player.correct || 0) + 1; team.score += 1000;
+      team.raceIndex++;
+      team.attempted.clear();
+      team.memberIds.forEach((id) => { const member = room.players.get(id); if (member) { member.score = team.score; member.raceIndex = team.raceIndex; } });
+      this.action(room, `${player.nickname} cleared a question for ${team.name}.`);
+      if (team.raceIndex >= room.questions.length) this.finishRaceTeam(room, team);
+      else this.sendRaceTeamQuestion(room, team);
+    } else {
+      player.incorrect = (player.incorrect || 0) + 1;
+      team.incorrect++;
+      team.score = 0;
+      team.memberIds.forEach((id) => { const member = room.players.get(id); if (!member) return; member.score = 0; if (member.ws?.readyState === WebSocket.OPEN) this.send(member.ws, "raceMiss", { answeredBy: player.id, teamScore: 0, completedQuestions: team.raceIndex }); });
+      if (team.memberIds.every((id) => team.attempted.has(id) || !room.players.get(id)?.connected)) { team.attempted.clear(); this.sendRaceTeamQuestion(room, team); }
+    }
     this.broadcast(room, "raceProgress");
   }
 
@@ -547,20 +587,21 @@ export class LiveRoom {
       if (!Array.isArray(message.questions) || !message.questions.length) return this.send(ws, "error", { message: "Add questions before hosting." });
       const gameMode = String(message.gameMode || "gold-quest");
       if (!['gold-quest', 'classroom-quiz', 'race'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
+      const teamSize = Number(message.teamSize || 1);
+      if (gameMode === "race" && ![1, 2, 3, 4].includes(teamSize)) return this.send(ws, "error", { message: "Choose solo or teams of 2, 3, or 4." });
       const questionDurationSeconds = Math.max(10, Math.min(60, Math.round(Number(message.questionDurationSeconds) || 20)));
       const duration = Number(message.durationMinutes || 15);
       if (gameMode === 'gold-quest' && (!Number.isFinite(duration) || duration < 1 || duration > 180)) return this.send(ws, "error", { message: "Game duration must be between 1 and 180 minutes." });
       let pin;
       do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (this.rooms.has(pin));
-      const questions = message.questions.slice(0, 50).map((question, index) => ({
+      const questions = message.questions.map((question, index) => ({
         id: index,
         prompt: String(question.prompt || "").slice(0, 500),
         choices: Array.isArray(question.choices) ? question.choices.slice(0, 4).map((choice) => String(choice).slice(0, 300)) : [],
         correctIndex: Math.max(0, Math.min(3, Number(question.correctIndex) || 0)),
       })).filter((question) => question.prompt && question.choices.length === 4);
       if (!questions.length) return this.send(ws, "error", { message: "Questions must have four answer choices." });
-      if (gameMode === "race" && questions.length !== 10) return this.send(ws, "error", { message: "Race needs exactly 10 questions. Choose a set with at least 10 cards." });
-      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, questionDurationSeconds, phase: null, phaseEndsAt: null, phaseTimeout: null, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, raceStartedAt: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
+      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, teamSize: gameMode === "race" ? teamSize : 1, teams: new Map(), questionDurationSeconds, phase: null, phaseEndsAt: null, phaseTimeout: null, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, raceStartedAt: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
       this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });
@@ -576,7 +617,8 @@ export class LiveRoom {
       const nickname = String(message.nickname || "").trim().slice(0, 20);
       if (nickname.length < 2) return this.send(ws, "error", { message: "Your name must be at least 2 characters." });
       const id = crypto.randomUUID();
-      room.players.set(id, { id, nickname, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null, answers: [] });
+      room.players.set(id, { id, nickname, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null, answers: [], teamId: null });
+      if (room.gameMode === "race") this.assignRaceTeam(room, room.players.get(id), room.status === "playing");
       client.role = "player"; client.room = room.pin; client.playerId = id;
       this.send(ws, "joined", { pin: room.pin, playerId: id });
       if (room.status === "playing") {
@@ -609,7 +651,9 @@ export class LiveRoom {
         }
         if (room.gameMode === 'race') {
           room.status = 'playing'; room.endsAt = null; room.raceStartedAt = Date.now();
-          for (const player of room.players.values()) { player.raceIndex = 0; player.raceStartedAt = room.raceStartedAt; player.raceFinishedAt = null; player.finishedInMs = null; player.answers = []; player.correct = 0; player.incorrect = 0; player.score = 0; player.totalTime = 0; this.sendRaceQuestion(room, player); }
+          for (const team of room.teams.values()) { team.raceIndex = 0; team.raceStartedAt = room.raceStartedAt; team.raceFinishedAt = null; team.finishedInMs = null; team.score = 0; team.correct = 0; team.incorrect = 0; team.totalTime = 0; team.attempted.clear(); }
+          for (const player of room.players.values()) { player.raceIndex = 0; player.raceStartedAt = room.raceStartedAt; player.raceFinishedAt = null; player.finishedInMs = null; player.answers = []; player.correct = 0; player.incorrect = 0; player.score = 0; player.totalTime = 0; }
+          for (const team of room.teams.values()) this.sendRaceTeamQuestion(room, team);
           this.broadcast(room, "raceProgress");
           return;
         }
@@ -656,7 +700,7 @@ export class LiveRoom {
 
     if (client.role === "player" && message.type === "answer") {
       const player = room.players.get(client.playerId);
-      if (room.gameMode === 'race') { this.recordRaceAnswer(room, player, Number(message.choice), ws); return; }
+      if (room.gameMode === 'race') { this.recordRaceAnswer(room, player, Number(message.choice), Number(message.questionIndex), ws); return; }
       if (room.gameMode === 'classroom-quiz') { this.recordClassAnswer(room, player, Number(message.choice), ws); return; }
       const question = player?.activeQuestion;
       if (!player || room.status !== "playing" || player.answer !== null || !question) return;

@@ -282,9 +282,9 @@ export class LiveRoom {
     const leaderboard = room.gameMode === "race"
       ? raceTeams.sort((a, b) => (Number(Boolean(b.raceFinishedAt)) - Number(Boolean(a.raceFinishedAt))) || (a.finishedInMs ?? Number.MAX_SAFE_INTEGER) - (b.finishedInMs ?? Number.MAX_SAFE_INTEGER) || (b.raceIndex || 0) - (a.raceIndex || 0) || b.score - a.score).map((team) => {
         const answered = (team.correct || 0) + (team.incorrect || 0);
-        return { id: team.id, teamId: team.id, nickname: team.name, score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), ...(includeResults ? { correct: team.correct || 0, incorrect: team.incorrect || 0, answered, accuracy: answered ? Math.round((team.correct || 0) / answered * 100) : 0, totalTimeMs: team.totalTime || 0, questionCount: team.raceIndex || 0 } : {}) };
+        return { id: team.id, teamId: team.id, nickname: team.name, photoURL: room.players.get(team.memberIds[0])?.photoURL || null, memberProfiles: team.memberIds.map((id) => { const member = room.players.get(id); return member ? { id: member.id, nickname: member.nickname, photoURL: member.photoURL || null } : null; }).filter(Boolean), score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), ...(includeResults ? { correct: team.correct || 0, incorrect: team.incorrect || 0, answered, accuracy: answered ? Math.round((team.correct || 0) / answered * 100) : 0, totalTimeMs: team.totalTime || 0, questionCount: team.raceIndex || 0 } : {}) };
       })
-      : players.sort((a, b) => b.score - a.score).map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0, questionCount: player.questionCount || 0 } : {}) }));
+      : players.sort((a, b) => b.score - a.score).map((player) => ({ id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: player.score, ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0, questionCount: player.questionCount || 0 } : {}) }));
     return {
       pin: room.pin,
       setTitle: room.setTitle || "QuizMe game",
@@ -300,8 +300,8 @@ export class LiveRoom {
       raceStartedAt: room.gameMode === "race" ? room.raceStartedAt || null : null,
       totalQuestions: room.questions.length,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}) }; }),
-      teams: room.gameMode === "race" ? raceTeams.map((team) => ({ id: team.id, name: team.name, memberIds: team.memberIds, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null })) : [],
+      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}) }; }),
+      teams: room.gameMode === "race" ? raceTeams.map((team) => ({ id: team.id, name: team.name, memberIds: team.memberIds, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), memberProfiles: team.memberIds.map((id) => { const member = room.players.get(id); return member ? { id: member.id, nickname: member.nickname, photoURL: member.photoURL || null } : null; }).filter(Boolean), photoURL: room.players.get(team.memberIds[0])?.photoURL || null, score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null })) : [],
       leaderboard,
       ...(includeResults ? {
         questionStats: room.questions.map((question) => {
@@ -329,7 +329,7 @@ export class LiveRoom {
           const playerPayload = type === "finished" ? JSON.stringify({
             type, ...extra, room: resultPayload,
             playerResult: {
-              id: player.id, nickname: player.nickname, teamId: raceTeam?.id || null, teamName: raceTeam?.name || null, score: raceTeam?.score ?? player.score,
+              id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, teamId: raceTeam?.id || null, teamName: raceTeam?.name || null, score: raceTeam?.score ?? player.score,
               correct: raceTeam?.correct ?? (player.correct || 0), incorrect: raceTeam?.incorrect ?? (player.incorrect || 0),
               totalAnswered: raceTeam ? (raceTeam.correct || 0) + (raceTeam.incorrect || 0) : (player.correct || 0) + (player.incorrect || 0),
               accuracy: raceTeam ? (raceTeam.correct + raceTeam.incorrect ? Math.round(raceTeam.correct / (raceTeam.correct + raceTeam.incorrect) * 100) : 0) : (player.correct + player.incorrect ? Math.round(player.correct / (player.correct + player.incorrect) * 100) : 0),
@@ -630,9 +630,11 @@ export class LiveRoom {
       if (!["lobby", "playing"].includes(room.status)) return this.send(ws, "error", { message: "This game is no longer accepting players." });
       if (room.players.size >= 100) return this.send(ws, "error", { message: "This game is full." });
       const nickname = String(message.nickname || "").trim().slice(0, 20);
+      let photoURL = null;
+      try { const candidate = new URL(String(message.photoURL || "")); if (candidate.protocol === "https:" && candidate.href.length <= 2048) photoURL = candidate.href; } catch {}
       if (nickname.length < 2) return this.send(ws, "error", { message: "Your name must be at least 2 characters." });
       const id = crypto.randomUUID();
-      room.players.set(id, { id, nickname, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null, answers: [], teamId: null });
+      room.players.set(id, { id, nickname, photoURL, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null, answers: [], teamId: null });
       if (room.gameMode === "race") this.assignRaceTeam(room, room.players.get(id), room.status === "playing");
       client.role = "player"; client.room = room.pin; client.playerId = id;
       this.send(ws, "joined", { pin: room.pin, playerId: id });

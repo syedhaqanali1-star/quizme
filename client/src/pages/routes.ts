@@ -1,4 +1,4 @@
-export type RoutePage = "Login" | "Home" | "Set Details" | "My Sets" | "Create" | "Create AI" | "Create Manual" | "Discover" | "Study" | "Live Games" | "Recent" | "History" | "Favorites" | "Settings" | "Assistant" | "Learn";
+export type RoutePage = "Login" | "Home" | "Set Details" | "My Sets" | "Create" | "Create AI" | "Create Manual" | "Discover" | "Study" | "Live Games" | "Recent" | "Favorites" | "Settings" | "Assistant" | "Learn";
 
 const routes: Record<RoutePage, string> = {
   Login: "/login",
@@ -12,7 +12,6 @@ const routes: Record<RoutePage, string> = {
   Study: "/study",
   "Live Games": "/live",
   Recent: "/recent",
-  History: "/history",
   Favorites: "/favorites",
   Settings: "/settings",
   Assistant: "/assistant",
@@ -37,6 +36,7 @@ export function selectedStudyIdFromPath(pathname: string) {
 
 export function pageFromPath(pathname: string): RoutePage {
   if (pathname === "/signup") return "Login";
+  if (pathname === "/history") return "Recent";
   if (pathname === "/join" || pathname === "/host" || pathname === "/live") return "Live Games";
   if (pathname.startsWith("/sets/new/ai")) return "Create AI";
   if (pathname.startsWith("/sets/new/manual") || /^\/sets\/[^/]+\/edit$/.test(pathname)) return "Create Manual";

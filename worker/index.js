@@ -792,6 +792,7 @@ export class LiveRoom {
           room.status = "playing"; room.endsAt = null; room.treasureStartedAt = Date.now();
           for (const player of room.players.values()) { player.treasureIndex = 0; player.treasureStartedAt = room.treasureStartedAt; player.treasureFinishedAt = null; player.finishedInMs = null; player.rewards = 0; player.correct = 0; player.incorrect = 0; player.score = 0; player.totalTime = 0; player.answers = []; player.activeQuestion = null; player.answer = null; }
           for (const player of room.players.values()) this.sendTreasureQuestion(room, player);
+          this.broadcast(room, "treasureStarted");
           this.broadcast(room, "treasureProgress");
           return;
         }

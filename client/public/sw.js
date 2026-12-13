@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quizme-shell-v1';
+const CACHE_NAME = 'quizme-shell-v2';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icons/quizme-192.png', '/icons/quizme-512.png'];
 
 self.addEventListener('install', (event) => {

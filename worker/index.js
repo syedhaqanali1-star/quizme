@@ -358,7 +358,7 @@ export class LiveRoom {
   }
 
   finishRoom(room) {
-    if (!room || room.status !== "playing") return;
+    if (!room || !["lobby", "playing"].includes(room.status)) return;
     room.status = "finished";
     if (room.timerInterval) clearInterval(room.timerInterval);
     room.timerInterval = null;
@@ -449,6 +449,10 @@ export class LiveRoom {
           try { if (activeRoom.hostWs?.readyState === WebSocket.OPEN) activeRoom.hostWs.send(payload); } catch {}
         }, 1000);
         setTimeout(() => { const activeRoom = this.rooms.get(pin); if (activeRoom?.status === "playing" && Date.now() >= activeRoom.endsAt) this.finishRoom(activeRoom); }, room.durationMinutes * 60000 + 100);
+        return;
+      }
+      if (message.type === "endGame") {
+        this.finishRoom(room);
         return;
       }
       if (message.type === "close") {

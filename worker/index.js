@@ -391,21 +391,23 @@ export class LiveRoom {
     const source = room.questions[room.questionIndex];
     if (!source) return this.finishRoom(room);
     room.phase = "question";
-    room.questionStarted = Date.now();
-    room.phaseEndsAt = Date.now() + room.questionDurationSeconds * 1000;
+    // Give every connected screen time to receive the shared prompt before
+    // the answer clock starts. The displayed timer begins at the full value.
+    room.questionStarted = Date.now() + 1000;
+    room.phaseEndsAt = room.questionStarted + room.questionDurationSeconds * 1000;
     for (const player of room.players.values()) {
       player.answer = null;
       player.activeQuestion = { questionId: source.id, prompt: source.prompt, choices: source.choices, correctIndex: source.correctIndex };
       player.questionStarted = room.questionStarted;
       player.questionCount = (player.questionCount || 0) + 1;
     }
-    this.classSend(room, "classQuestion", { index: room.questionIndex, total: room.questions.length, phaseEndsAt: room.phaseEndsAt, question: this.classQuestion(room) });
+    this.classSend(room, "classQuestion", { index: room.questionIndex, total: room.questions.length, startsAt: room.questionStarted, phaseEndsAt: room.phaseEndsAt, question: this.classQuestion(room) });
     const pin = room.pin;
-    room.phaseTimeout = setTimeout(() => { const current = this.rooms.get(pin); if (current?.status === "playing" && current.phase === "question") this.revealClassQuestion(current); }, room.questionDurationSeconds * 1000);
+    room.phaseTimeout = setTimeout(() => { const current = this.rooms.get(pin); if (current?.status === "playing" && current.phase === "question") this.revealClassQuestion(current); }, room.questionDurationSeconds * 1000 + 1000);
   }
 
   recordClassAnswer(room, player, choice, ws) {
-    if (room.phase !== "question" || player.answer !== null || !player.activeQuestion) return;
+    if (room.phase !== "question" || Date.now() < room.questionStarted || player.answer !== null || !player.activeQuestion) return;
     if (!Number.isInteger(choice) || choice < 0 || choice > 3) return;
     player.answer = choice;
     player.answerAt = Date.now();
@@ -528,7 +530,7 @@ export class LiveRoom {
           const player = room.players.get(id);
           if (room.phase === 'question') {
             const q = this.classQuestion(room); player.activeQuestion = q ? { questionId: room.questionIndex, ...q } : null; player.questionStarted = room.questionStarted; player.questionCount = room.questionIndex + 1;
-            this.send(ws, 'classQuestion', { question: q ? { prompt: q.prompt, choices: q.choices } : null, index: room.questionIndex, total: room.questions.length, phaseEndsAt: room.phaseEndsAt, room: this.roomView(room) });
+            this.send(ws, 'classQuestion', { question: q ? { prompt: q.prompt, choices: q.choices } : null, index: room.questionIndex, total: room.questions.length, startsAt: room.questionStarted, phaseEndsAt: room.phaseEndsAt, room: this.roomView(room) });
           } else this.send(ws, 'classPreview', { index: room.questionIndex, total: room.questions.length, phaseEndsAt: room.phaseEndsAt, room: this.roomView(room) });
         } else this.sendQuestion(room, room.players.get(id));
         this.broadcast(room, "scores");

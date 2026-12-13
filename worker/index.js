@@ -717,15 +717,6 @@ export class LiveRoom {
       }
     }
 
-    if (client.role === "player" && message.type === "continueGame") {
-      const player = room.players.get(client.playerId);
-      if (!player || room.status !== "playing" || !player.waitingForContinue) return;
-      player.waitingForContinue = false;
-      if (room.endsAt && Date.now() >= room.endsAt) { this.finishRoom(room); return; }
-      this.sendQuestion(room, player);
-      return;
-    }
-
     if (client.role === "player" && message.type === "answer") {
       const player = room.players.get(client.playerId);
       if (room.gameMode === 'race') { this.recordRaceAnswer(room, player, Number(message.choice), Number(message.questionIndex), Number(message.questionVersion), ws); return; }
@@ -745,84 +736,18 @@ export class LiveRoom {
       if (correct) {
         player.correct++;
         player.score += 750;
-        const pool = [
-          {type:"points",amount:500+Math.floor(Math.random()*2501),label:"Bonus points"},
-          {type:"points",amount:1000+Math.floor(Math.random()*4001),label:"Gold bonus"},
-          {type:"shield",amount:0,label:"Shield"},
-          {type:"swap",amount:0,label:"Swap scores"},
-          {type:"take",amount:0,label:"Take 25% of points"},
-          {type:"lose",amount:300+Math.floor(Math.random()*1201),label:"Lose points"},
-          {type:"nothing",amount:0,label:"Empty chest"}
-        ];
-        player.pendingChests = Array.from({length:3},()=>({...pool[Math.floor(Math.random()*pool.length)]}));
-        this.send(ws, "answerResult", {correct:true,correctIndex:question.correctIndex,score:player.score,pointsDelta:750,chestOffer:true});
-        this.send(ws, "chestOffer", {chests:[0,1,2].map(index=>({id:index,label:"Chest "+(index+1)}))});
+        this.send(ws, "answerResult", {correct:true,correctIndex:question.correctIndex,score:player.score,pointsDelta:750});
+        this.scheduleNext(room, player, 3000);
       } else {
         player.incorrect++;
-        player.pendingChests = null; player.pendingReward = null; player.score -= 500; this.send(ws, "answerResult", {correct:false,correctIndex:question.correctIndex,score:player.score,pointsDelta:-500});
+        player.score -= 500; this.send(ws, "answerResult", {correct:false,correctIndex:question.correctIndex,score:player.score,pointsDelta:-500});
         this.scheduleNext(room, player, 3000);
       }
       
       this.broadcast(room, "scores");
     }
 
-    if (client.role === "player" && message.type === "selectTarget") {
-      const player = room.players.get(client.playerId);
-      const pending = player?.pendingReward;
-      if (!player || room.status !== "playing" || !pending || !["take","swap"].includes(pending.reward.type)) return;
-      const target = room.players.get(String(message.targetId));
-      if (!target || target.id === player.id || !target.connected) return;
-      let outcome;
-      if (pending.reward.type === "swap") {
-        const score = player.score; player.score = target.score; target.score = score;
-        outcome = "Swapped scores with " + target.nickname;
-        this.action(room, player.nickname + " swapped scores with " + target.nickname + ".");
-      } else {
-        const amount = Math.min(target.score, Math.max(1, Math.floor(target.score * .25)));
-        target.score -= amount; player.score += amount;
-        outcome = "Took " + amount + " points from " + target.nickname;
-        this.action(room, player.nickname + " took " + amount + " points from " + target.nickname + ".");
-      }
-      const {picked,reward,chests}=pending; player.pendingReward=null; player.pendingChests=null;
-      
-      this.send(ws, "chestResult", {picked,score:player.score,rewards:chests.map((chest,index)=>({index,label:chest.label,amount:chest.amount,type:chest.type,picked:index===picked,result:index===picked?outcome:chest.label}))});
-      this.broadcast(room, "scores");
-      player.waitingForContinue = true;
-    }
 
-    if (client.role === "player" && message.type === "pickChest") {
-      const player = room.players.get(client.playerId);
-      if (!player || room.status !== "playing" || !Array.isArray(player.pendingChests) || player.pendingChests.length !== 3 || player.pendingReward) return;
-      const picked = Number(message.index);
-      if (!Number.isInteger(picked) || picked < 0 || picked > 2) return;
-      const chests = player.pendingChests, reward = chests[picked];
-      const others = [...room.players.values()].filter((p) => p.id !== player.id && p.connected);
-      if ((reward.type === "swap" || reward.type === "take") && others.length) {
-        player.pendingReward = { picked, reward, chests };
-        this.send(ws, "targetPlayers", { action: reward.type, picked, players: others.map((p) => ({ id: p.id, nickname: p.nickname, score: p.score })) });
-        return;
-      }
-      let outcome = reward.label;
-      if (reward.type === "points") player.score += reward.amount;
-      else if (reward.type === "lose") player.score = Math.max(0, player.score - reward.amount);
-      else if (reward.type === "swap" && others.length) {
-        const target = others[Math.floor(Math.random() * others.length)], score = player.score;
-        player.score = target.score; target.score = score; outcome = "Swapped scores with "+target.nickname;
-        this.action(room, player.nickname+" swapped scores with "+target.nickname+".");
-      } else if (reward.type === "take" && others.length) {
-        const target = others[Math.floor(Math.random() * others.length)], amount = Math.min(target.score, Math.floor(target.score * .25));
-        target.score -= amount; player.score += amount; outcome = "Took "+amount+" points from "+target.nickname;
-        this.action(room, player.nickname+" took "+amount+" points from "+target.nickname+".");
-      } else if (reward.type === "swap" || reward.type === "take") outcome = "No eligible opponent — no score change";
-      else if (reward.type === "shield") { player.shield = true; outcome = "Shield collected"; }
-      if (reward.type === "points") outcome = reward.amount+" points";
-      if (reward.type === "lose") outcome = "Lost "+reward.amount+" points";
-      player.pendingChests = null;
-
-      this.send(ws, "chestResult", {picked,score:player.score,rewards:chests.map((chest,index)=>({index,label:chest.label,amount:chest.amount,type:chest.type,picked:index===picked,result:index===picked?outcome:chest.label}))});
-      this.broadcast(room, "scores");
-      this.scheduleNext(room, player, 3500);
-    }
   }
 }
 

@@ -45,7 +45,7 @@ export function SignInPage({ dark, busy, error, onSignIn, onSendPasswordReset, o
     <main className={`signin-page ${dark ? "is-dark" : ""}`}>
       <header className="signin-header">
         <a className="signin-logo" href="/login" aria-label="Quizme sign in">
-          <img src="/assets/quizme-logo.png" alt="Quizme" />
+          <img src="/assets/quizme-logo.png?v=7" alt="Quizme" />
           <span>Quizme</span>
         </a>
         <div className="signin-header-actions"><span className="signin-header-note">A calmer way to learn</span><div className="signin-header-buttons"><button type="button" className="signin-join-top-button" onClick={onJoinLive}>Join</button><button type="button" className="signin-signup-button" onClick={()=>goToMode(accountMode==="signup"?"signin":"signup")} disabled={busy}>{accountMode==="signup"?"Sign in":"Sign up"}</button></div></div>

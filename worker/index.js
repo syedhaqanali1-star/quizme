@@ -744,7 +744,7 @@ export class LiveRoom {
       if (questionStat) { questionStat.attempts++; questionStat.totalTime += elapsed; if (correct) questionStat.correct++; }
       if (correct) {
         player.correct++;
-        player.score += 1000 + Math.max(0, Math.round(500 * (1 - elapsed / 20000)));
+        player.score += 750;
         const pool = [
           {type:"points",amount:500+Math.floor(Math.random()*2501),label:"Bonus points"},
           {type:"points",amount:1000+Math.floor(Math.random()*4001),label:"Gold bonus"},
@@ -755,11 +755,11 @@ export class LiveRoom {
           {type:"nothing",amount:0,label:"Empty chest"}
         ];
         player.pendingChests = Array.from({length:3},()=>({...pool[Math.floor(Math.random()*pool.length)]}));
-        this.send(ws, "answerResult", {correct:true,correctIndex:question.correctIndex,score:player.score,chestOffer:true});
+        this.send(ws, "answerResult", {correct:true,correctIndex:question.correctIndex,score:player.score,pointsDelta:750,chestOffer:true});
         this.send(ws, "chestOffer", {chests:[0,1,2].map(index=>({id:index,label:"Chest "+(index+1)}))});
       } else {
         player.incorrect++;
-        this.send(ws, "answerResult", {correct:false,correctIndex:question.correctIndex,score:player.score});
+        player.pendingChests = null; player.pendingReward = null; player.score -= 500; this.send(ws, "answerResult", {correct:false,correctIndex:question.correctIndex,score:player.score,pointsDelta:-500});
         this.scheduleNext(room, player, 3000);
       }
       

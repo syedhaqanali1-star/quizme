@@ -415,7 +415,10 @@ export class LiveRoom {
     player.answers ||= [];
     player.answers[room.questionIndex] = { prompt: q.prompt, selectedText: q.choices[choice], correctText: q.choices[q.correctIndex], correct: choice === q.correctIndex, score: 0 };
     this.send(ws, "classAnswerRecorded", { answered: true });
-    this.classSend(room, "classProgress", { index: room.questionIndex, total: room.questions.length, answeredCount: [...room.players.values()].filter(p => p.answer !== null).length });
+    const players = [...room.players.values()];
+    const answeredCount = players.filter(p => p.answer !== null).length;
+    this.classSend(room, "classProgress", { index: room.questionIndex, total: room.questions.length, answeredCount });
+    if (players.length > 0 && answeredCount === players.length) this.revealClassQuestion(room);
   }
 
   revealClassQuestion(room) {

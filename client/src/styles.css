@@ -1234,3 +1234,8 @@ html[data-theme="light"] .suggestion-list button{color:#172B4D!important}
 .host-player-avatar img,.leader-player-avatar img,.student-final-avatar img,.history-player-avatar img,.race-team-avatar img,.podium-avatar img{position:absolute;inset:0;display:block!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;border-radius:inherit}
 .host-live-layout{grid-template-columns:minmax(0,1fr)}
 @media(max-width:680px){.host-live-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
+
+/* Anchor the photo to its own avatar box, never the surrounding podium card. */
+.podium-avatar{position:relative!important;overflow:hidden!important;flex:0 0 58px!important;width:58px!important;height:58px!important;min-width:58px!important;border-radius:50%}
+.podium-winner .podium-avatar{flex-basis:66px!important;width:66px!important;height:66px!important;min-width:66px!important}
+@media(max-width:680px){.podium-avatar{flex-basis:46px!important;width:46px!important;height:46px!important;min-width:46px!important}.podium-winner .podium-avatar{flex-basis:54px!important;width:54px!important;height:54px!important;min-width:54px!important}}

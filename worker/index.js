@@ -284,7 +284,7 @@ export class LiveRoom {
         const answered = (team.correct || 0) + (team.incorrect || 0);
         return { id: team.id, teamId: team.id, nickname: team.name, photoURL: room.players.get(team.memberIds[0])?.photoURL || null, memberProfiles: team.memberIds.map((id) => { const member = room.players.get(id); return member ? { id: member.id, nickname: member.nickname, photoURL: member.photoURL || null } : null; }).filter(Boolean), score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), ...(includeResults ? { correct: team.correct || 0, incorrect: team.incorrect || 0, answered, accuracy: answered ? Math.round((team.correct || 0) / answered * 100) : 0, totalTimeMs: team.totalTime || 0, questionCount: team.raceIndex || 0 } : {}) };
       })
-      : players.sort((a, b) => b.score - a.score).map((player) => ({ id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: player.score, ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0, questionCount: player.questionCount || 0 } : {}) }));
+      : players.sort((a, b) => room.gameMode === "treasure-hunt" ? Number(Boolean(b.treasureFinishedAt)) - Number(Boolean(a.treasureFinishedAt)) || (a.finishedInMs ?? Number.MAX_SAFE_INTEGER) - (b.finishedInMs ?? Number.MAX_SAFE_INTEGER) || (b.treasureIndex || 0) - (a.treasureIndex || 0) || b.score - a.score : b.score - a.score).map((player) => ({ id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: player.score, ...(room.gameMode === "treasure-hunt" ? { completedQuestions: player.treasureIndex || 0, treasureFinished: Boolean(player.treasureFinishedAt), finishedInMs: player.finishedInMs || null, rewards: player.rewards || 0 } : {}), ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0, questionCount: player.questionCount || 0 } : {}) }));
     return {
       pin: room.pin,
       setTitle: room.setTitle || "QuizMe game",
@@ -298,9 +298,11 @@ export class LiveRoom {
       teamSize: room.teamSize || 1,
       endsAt: room.endsAt || null,
       raceStartedAt: room.gameMode === "race" ? room.raceStartedAt || null : null,
+      treasureDifficulty: room.gameMode === "treasure-hunt" ? room.treasureDifficulty : null,
+      treasureStartedAt: room.gameMode === "treasure-hunt" ? room.treasureStartedAt : null,
       totalQuestions: room.questions.length,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}) }; }),
+      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "treasure-hunt" ? { completedQuestions: player.treasureIndex || 0, treasureFinished: Boolean(player.treasureFinishedAt), finishedInMs: player.finishedInMs || null, rewards: player.rewards || 0 } : {}) }; }),
       teams: room.gameMode === "race" ? raceTeams.map((team) => ({ id: team.id, name: team.name, memberIds: team.memberIds, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), memberProfiles: team.memberIds.map((id) => { const member = room.players.get(id); return member ? { id: member.id, nickname: member.nickname, photoURL: member.photoURL || null } : null; }).filter(Boolean), photoURL: room.players.get(team.memberIds[0])?.photoURL || null, score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null })) : [],
       leaderboard,
       ...(includeResults ? {
@@ -335,6 +337,7 @@ export class LiveRoom {
               accuracy: raceTeam ? (raceTeam.correct + raceTeam.incorrect ? Math.round(raceTeam.correct / (raceTeam.correct + raceTeam.incorrect) * 100) : 0) : (player.correct + player.incorrect ? Math.round(player.correct / (player.correct + player.incorrect) * 100) : 0),
               answers: player.answers || [],
               ...(room.gameMode === "race" ? { completedQuestions: raceTeam?.raceIndex || 0, raceFinished: Boolean(raceTeam?.raceFinishedAt), finishedInMs: raceTeam?.finishedInMs || null } : {}),
+              ...(room.gameMode === "treasure-hunt" ? { completedQuestions: player.treasureIndex || 0, treasureFinished: Boolean(player.treasureFinishedAt), finishedInMs: player.finishedInMs || null, rewards: player.rewards || 0 } : {}),
             },
           }) : hostPayload;
           player.ws.send(playerPayload);
@@ -361,6 +364,82 @@ export class LiveRoom {
     player.questionStarted = Date.now();
     player.questionCount = (player.questionCount || 0) + 1;
     this.send(player.ws, "question", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: player.questionCount - 1, total: room.questions.length, room: this.roomView(room) });
+  }
+
+  sendTreasureQuestion(room, player) {
+    if (!player || room.status !== "playing" || player.treasureFinishedAt) return;
+    const index = player.treasureIndex || 0;
+    const source = room.questions[index];
+    if (!source) return this.finishTreasurePlayer(room, player);
+    const choices = source.choices.map((text, choiceIndex) => ({ text, correct: choiceIndex === source.correctIndex })).sort(() => Math.random() - 0.5);
+    player.answer = null;
+    player.activeQuestion = { questionId: source.id, prompt: source.prompt, choices: choices.map((entry) => entry.text), correctIndex: choices.findIndex((entry) => entry.correct) };
+    player.questionStarted = Date.now();
+    player.questionCount = index + 1;
+    player.questionDeadline = player.questionStarted + room.questionDurationSeconds * 1000;
+    if (player.ws) this.send(player.ws, "treasureQuestion", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index, total: room.questions.length, questionDurationSeconds: room.questionDurationSeconds, questionDeadline: player.questionDeadline, treasureDifficulty: room.treasureDifficulty, completedQuestions: index, rewards: player.rewards || 0, room: this.roomView(room) });
+    this.armTreasureQuestionTimeout(room, player, room.questionDurationSeconds * 1000);
+  }
+
+  armTreasureQuestionTimeout(room, player, delayMs) {
+    if (player.treasureTimeout) clearTimeout(player.treasureTimeout);
+    const playerId = player.id, questionIndex = player.treasureIndex, deadline = player.questionDeadline, pin = room.pin;
+    player.treasureTimeout = setTimeout(() => { const activeRoom = this.rooms.get(pin), activePlayer = activeRoom?.players.get(playerId); if (activeRoom?.status === "playing" && activePlayer?.treasureIndex === questionIndex && activePlayer?.questionDeadline === deadline && activePlayer?.activeQuestion) { activePlayer.incorrect = (activePlayer.incorrect || 0) + 1; activePlayer.activeQuestion = null; activePlayer.answer = null; activePlayer.treasureTimeout = null; if (activePlayer.ws) this.send(activePlayer.ws, "treasureTimeout", { completedQuestions: questionIndex, score: activePlayer.score }); this.action(activeRoom, `${activePlayer.nickname} ran out of time at location ${questionIndex + 1}.`); this.sendTreasureQuestion(activeRoom, activePlayer); this.broadcast(activeRoom, "treasureProgress"); } }, Math.max(0, delayMs));
+  }
+
+  finishTreasurePlayer(room, player) {
+    if (!player || player.treasureFinishedAt) return;
+    player.treasureFinishedAt = Date.now();
+    player.finishedInMs = Math.max(0, player.treasureFinishedAt - (room.treasureStartedAt || player.treasureFinishedAt));
+    player.activeQuestion = null;
+    player.answer = null;
+    if (player.treasureTimeout) clearTimeout(player.treasureTimeout);
+    player.treasureTimeout = null;
+    this.action(room, `${player.nickname} discovered the final treasure in ${(player.finishedInMs / 1000).toFixed(1)} seconds.`);
+    this.send(player.ws, "treasureComplete", { completedQuestions: room.questions.length, total: room.questions.length, finishedInMs: player.finishedInMs, score: player.score, correct: player.correct || 0, rewards: player.rewards || 0 });
+    this.finishRoom(room);
+  }
+
+  recordTreasureAnswer(room, player, choice, questionIndex, ws) {
+    if (room.status !== "playing" || !player || player.treasureFinishedAt || !player.activeQuestion || player.answer !== null || questionIndex !== player.treasureIndex || Date.now() > player.questionDeadline) return;
+    if (!Number.isInteger(choice) || choice < 0 || choice >= player.activeQuestion.choices.length) return;
+    const question = player.activeQuestion;
+    const elapsed = Math.max(0, Date.now() - player.questionStarted);
+    const correct = choice === question.correctIndex;
+    player.answer = choice;
+    if (player.treasureTimeout) clearTimeout(player.treasureTimeout);
+    player.treasureTimeout = null;
+    player.totalTime = (player.totalTime || 0) + elapsed;
+    player.answers ||= [];
+    player.answers[player.treasureIndex] = { prompt: question.prompt, selectedText: question.choices[choice], correctText: question.choices[question.correctIndex], correct, responseTimeMs: elapsed };
+    const stat = room.questionStats?.[question.questionId];
+    if (stat) { stat.attempts++; if (correct) stat.correct++; stat.totalTime += elapsed; }
+    if (!correct) {
+      player.incorrect = (player.incorrect || 0) + 1;
+      player.answer = null;
+      player.activeQuestion = null;
+      this.send(ws, "treasureAnswer", { correct: false, correctIndex: question.correctIndex, score: player.score, pointsDelta: 0, completedQuestions: player.treasureIndex, rewards: player.rewards || 0 });
+      this.action(room, `${player.nickname} needs another try at location ${player.treasureIndex + 1}.`);
+      this.sendTreasureQuestion(room, player);
+      this.broadcast(room, "treasureProgress");
+      return;
+    }
+    const difficultyMultiplier = { easy: 1, medium: 1.25, hard: 1.5 }[room.treasureDifficulty] || 1;
+    const locationPoints = Math.round((500 + Math.max(0, Math.min(300, 300 - Math.floor(elapsed / 1000) * 10))) * difficultyMultiplier);
+    player.correct = (player.correct || 0) + 1;
+    player.score += locationPoints;
+    player.rewards = (player.rewards || 0) + 1;
+    player.treasureIndex++;
+    player.answer = null;
+    player.activeQuestion = null;
+    this.send(ws, "treasureAnswer", { correct: true, score: player.score, pointsDelta: locationPoints, completedQuestions: player.treasureIndex, rewards: player.rewards, correctIndex: question.correctIndex });
+    this.action(room, `${player.nickname} unlocked location ${player.treasureIndex} and collected a coin.`);
+    if (player.treasureIndex >= room.questions.length) {
+      this.finishTreasurePlayer(room, player);
+      return;
+    }
+    this.sendTreasureQuestion(room, player);
+    this.broadcast(room, "treasureProgress");
   }
 
   assignRaceTeam(room, player, forceNew = false) {
@@ -565,7 +644,7 @@ export class LiveRoom {
   }
 
   finishRoom(room) {
-    if (!room || !["lobby", "playing"].includes(room.status)) return;
+    if (!room || !["lobby", "playing", "paused"].includes(room.status)) return;
     room.status = "finished";
     if (room.timerInterval) clearInterval(room.timerInterval);
     if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
@@ -585,7 +664,7 @@ export class LiveRoom {
       room.hostWs = null;
     } else if (client.role === "player") {
       const player = room.players.get(client.playerId);
-      if (player) { player.connected = false; player.ws = null; }
+      if (player?.ws === ws) { player.connected = false; player.ws = null; }
     }
     this.broadcast(room, "scores");
   }
@@ -601,22 +680,30 @@ export class LiveRoom {
     if (message.type === "host") {
       if (!Array.isArray(message.questions) || !message.questions.length) return this.send(ws, "error", { message: "Add questions before hosting." });
       const gameMode = String(message.gameMode || "gold-quest");
-      if (!['gold-quest', 'classroom-quiz', 'race'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
+      if (!['gold-quest', 'classroom-quiz', 'race', 'treasure-hunt'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
       const teamSize = Number(message.teamSize || 1);
       if (gameMode === "race" && ![1, 2, 3, 4].includes(teamSize)) return this.send(ws, "error", { message: "Choose solo or teams of 2, 3, or 4." });
       const questionDurationSeconds = Math.max(10, Math.min(60, Math.round(Number(message.questionDurationSeconds) || 20)));
+      const treasureDifficulty = ['easy', 'medium', 'hard'].includes(message.treasureDifficulty) ? message.treasureDifficulty : 'medium';
+      const treasureQuestionCount = Math.max(1, Math.min(60, Math.round(Number(message.treasureQuestionCount) || 10)));
       const duration = Number(message.durationMinutes || 15);
       if (gameMode === 'gold-quest' && (!Number.isFinite(duration) || duration < 1 || duration > 180)) return this.send(ws, "error", { message: "Game duration must be between 1 and 180 minutes." });
       let pin;
       do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (this.rooms.has(pin));
-      const questions = message.questions.map((question, index) => ({
+      let questionInput = message.questions;
+      if (gameMode === "treasure-hunt") {
+        questionInput = [...questionInput];
+        for (let index = questionInput.length - 1; index > 0; index--) { const swapIndex = Math.floor(Math.random() * (index + 1)); [questionInput[index], questionInput[swapIndex]] = [questionInput[swapIndex], questionInput[index]]; }
+        questionInput = questionInput.slice(0, Math.min(treasureQuestionCount, questionInput.length));
+      }
+      const questions = questionInput.map((question, index) => ({
         id: index,
         prompt: String(question.prompt || "").slice(0, 500),
         choices: Array.isArray(question.choices) ? question.choices.slice(0, 4).map((choice) => String(choice).slice(0, 300)) : [],
         correctIndex: Math.max(0, Math.min(3, Number(question.correctIndex) || 0)),
       })).filter((question) => question.prompt && question.choices.length === 4);
       if (!questions.length) return this.send(ws, "error", { message: "Questions must have four answer choices." });
-      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, teamSize: gameMode === "race" ? teamSize : 1, teams: new Map(), questionDurationSeconds, phase: null, phaseEndsAt: null, phaseTimeout: null, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, raceStartedAt: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
+      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, treasureDifficulty, teamSize: gameMode === "race" ? teamSize : 1, teams: new Map(), questionDurationSeconds, phase: null, phaseEndsAt: null, phaseTimeout: null, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, raceStartedAt: null, treasureStartedAt: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
       this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });
@@ -627,7 +714,17 @@ export class LiveRoom {
     if (message.type === "join") {
       const room = this.getRoom(message.pin);
       if (!room) return this.send(ws, "error", { message: "That game code is invalid or has expired." });
-      if (!["lobby", "playing"].includes(room.status)) return this.send(ws, "error", { message: "This game is no longer accepting players." });
+      if (!["lobby", "playing"].includes(room.status) || (room.gameMode === "treasure-hunt" && room.status === "playing" && !room.players.has(String(message.playerId || "")))) return this.send(ws, "error", { message: "This game is no longer accepting players." });
+      const reconnecting = room.gameMode === "treasure-hunt" && message.playerId ? room.players.get(String(message.playerId)) : null;
+      if (reconnecting) {
+        reconnecting.connected = true; reconnecting.ws = ws;
+        client.role = "player"; client.room = room.pin; client.playerId = reconnecting.id;
+        this.send(ws, "joined", { pin: room.pin, playerId: reconnecting.id, reconnected: true });
+        if (reconnecting.activeQuestion) this.send(ws, "treasureQuestion", { question: { prompt: reconnecting.activeQuestion.prompt, choices: reconnecting.activeQuestion.choices }, index: reconnecting.treasureIndex, total: room.questions.length, questionDurationSeconds: room.questionDurationSeconds, questionDeadline: reconnecting.questionDeadline, treasureDifficulty: room.treasureDifficulty, completedQuestions: reconnecting.treasureIndex, rewards: reconnecting.rewards || 0, room: this.roomView(room) });
+        else this.send(ws, "treasureProgress", { room: this.roomView(room) });
+        this.broadcast(room, "treasureProgress");
+        return;
+      }
       if (room.players.size >= 100) return this.send(ws, "error", { message: "This game is full." });
       const nickname = String(message.nickname || "").trim().slice(0, 20);
       let photoURL = null;
@@ -667,6 +764,9 @@ export class LiveRoom {
           if (player.activeQuestion) this.send(ws, "raceQuestion", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: team.raceIndex || 0, questionIndex: player.activeQuestion.questionId, questionVersion: team.questionVersion || 0, total: room.questions.length, teamId: team.id, teamName: team.name, teamScore: team.score, completedQuestions: team.raceIndex || 0, room: this.roomView(room) });
           else this.send(ws, "raceTeamWait", { index: team.raceIndex || 0, total: room.questions.length, teamId: team.id, teamName: team.name, room: this.roomView(room) });
         }
+      } else if (room.gameMode === "treasure-hunt" && ["playing", "paused"].includes(room.status)) {
+        if (player?.activeQuestion) this.send(ws, "treasureQuestion", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: player.treasureIndex, total: room.questions.length, questionDurationSeconds: room.questionDurationSeconds, questionDeadline: player.questionDeadline, treasureDifficulty: room.treasureDifficulty, completedQuestions: player.treasureIndex, rewards: player.rewards || 0, room: this.roomView(room) });
+        else this.send(ws, "treasureProgress", { room: this.roomView(room) });
       } else this.send(ws, room.status === "lobby" ? "lobby" : "scores", { room: this.roomView(room) });
       return;
     }
@@ -685,6 +785,14 @@ export class LiveRoom {
           for (const player of room.players.values()) { player.raceIndex = 0; player.raceStartedAt = room.raceStartedAt; player.raceFinishedAt = null; player.finishedInMs = null; player.answers = []; player.correct = 0; player.incorrect = 0; player.score = 0; player.totalTime = 0; }
           for (const team of room.teams.values()) this.sendRaceTeamQuestion(room, team);
           this.broadcast(room, "raceProgress");
+          return;
+        }
+        if (room.gameMode === 'treasure-hunt') {
+          if (!room.players.size) return this.send(ws, "error", { message: "At least one player must join before the hunt starts." });
+          room.status = "playing"; room.endsAt = null; room.treasureStartedAt = Date.now();
+          for (const player of room.players.values()) { player.treasureIndex = 0; player.treasureStartedAt = room.treasureStartedAt; player.treasureFinishedAt = null; player.finishedInMs = null; player.rewards = 0; player.correct = 0; player.incorrect = 0; player.score = 0; player.totalTime = 0; player.answers = []; player.activeQuestion = null; player.answer = null; }
+          for (const player of room.players.values()) this.sendTreasureQuestion(room, player);
+          this.broadcast(room, "treasureProgress");
           return;
         }
         room.status = "playing"; room.questionIndex = 0; room.questionStarted = Date.now(); room.endsAt = Date.now() + room.durationMinutes * 60000;
@@ -709,6 +817,14 @@ export class LiveRoom {
         this.finishRoom(room);
         return;
       }
+      if (room.gameMode === 'treasure-hunt' && message.type === 'pauseTreasure') {
+        if (room.status === 'playing' && !room.treasurePausedAt) { room.treasurePausedAt = Date.now(); room.status = 'paused'; for (const player of room.players.values()) if (player.activeQuestion) { player.treasureRemainingMs = Math.max(0, player.questionDeadline - room.treasurePausedAt); if (player.treasureTimeout) clearTimeout(player.treasureTimeout); player.treasureTimeout = null; } this.broadcast(room, 'treasureProgress'); }
+        return;
+      }
+      if (room.gameMode === 'treasure-hunt' && message.type === 'resumeTreasure') {
+        if (room.status === 'paused' && room.treasurePausedAt) { const pausedFor = Date.now() - room.treasurePausedAt; room.treasureStartedAt += pausedFor; for (const player of room.players.values()) if (player.treasureStartedAt) player.treasureStartedAt += pausedFor; room.treasurePausedAt = null; room.status = 'playing'; for (const player of room.players.values()) if (player.activeQuestion) { const remaining = Math.max(0, player.treasureRemainingMs ?? room.questionDurationSeconds * 1000); player.questionStarted = Date.now() - (room.questionDurationSeconds * 1000 - remaining); player.questionDeadline = Date.now() + remaining; this.armTreasureQuestionTimeout(room, player, remaining); if (player.ws) this.send(player.ws, "treasureQuestion", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: player.treasureIndex, total: room.questions.length, questionDurationSeconds: room.questionDurationSeconds, questionDeadline: player.questionDeadline, treasureDifficulty: room.treasureDifficulty, completedQuestions: player.treasureIndex, rewards: player.rewards || 0, room: this.roomView(room) }); } this.broadcast(room, 'treasureProgress'); }
+        return;
+      }
       if (room.gameMode === 'classroom-quiz' && message.type === 'skipPreview') { this.showClassQuestion(room); return; }
       if (room.gameMode === 'classroom-quiz' && message.type === 'skipQuestion') { this.revealClassQuestion(room); return; }
       if (room.gameMode === 'classroom-quiz' && message.type === 'nextQuestion' && room.phase === 'reveal') { if (room.phaseTimeout) clearTimeout(room.phaseTimeout); this.beginClassPreview(room, room.questionIndex + 1); return; }
@@ -721,6 +837,7 @@ export class LiveRoom {
 
     if (client.role === "player" && message.type === "answer") {
       const player = room.players.get(client.playerId);
+      if (room.gameMode === 'treasure-hunt') { this.recordTreasureAnswer(room, player, Number(message.choice), Number(message.questionIndex), ws); return; }
       if (room.gameMode === 'race') { this.recordRaceAnswer(room, player, Number(message.choice), Number(message.questionIndex), Number(message.questionVersion), ws); return; }
       if (room.gameMode === 'classroom-quiz') { this.recordClassAnswer(room, player, Number(message.choice), ws); return; }
       const question = player?.activeQuestion;

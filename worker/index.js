@@ -641,6 +641,19 @@ export class LiveRoom {
     const room = this.getRoom(client.room);
     if (!room) return this.send(ws, "error", { message: "Your game room is no longer available." });
 
+    if (client.role === "player" && message.type === "sync") {
+      const player = room.players.get(client.playerId);
+      if (room.gameMode === "race") {
+        const team = room.teams?.get(player?.teamId);
+        this.send(ws, "raceProgress", { room: this.roomView(room) });
+        if (room.status === "playing" && team && !team.raceFinishedAt) {
+          if (player.activeQuestion) this.send(ws, "raceQuestion", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: team.raceIndex || 0, total: room.questions.length, teamId: team.id, teamName: team.name, teamScore: team.score, completedQuestions: team.raceIndex || 0, room: this.roomView(room) });
+          else this.send(ws, "raceTeamWait", { index: team.raceIndex || 0, total: room.questions.length, teamId: team.id, teamName: team.name, room: this.roomView(room) });
+        }
+      } else this.send(ws, room.status === "lobby" ? "lobby" : "scores", { room: this.roomView(room) });
+      return;
+    }
+
     if (client.role === "host") {
       if (message.type === "start") {
         if (room.status !== "lobby") return;

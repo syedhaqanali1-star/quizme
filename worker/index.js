@@ -281,6 +281,9 @@ export class LiveRoom {
       pin: room.pin,
       setTitle: room.setTitle || "QuizMe game",
       gameMode: room.gameMode || "gold-quest",
+      phase: room.phase || null,
+      phaseEndsAt: room.phaseEndsAt || null,
+      questionDurationSeconds: room.questionDurationSeconds || null,
       status: room.status,
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
@@ -349,6 +352,99 @@ export class LiveRoom {
     this.send(player.ws, "question", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: player.questionCount - 1, total: room.questions.length, room: this.roomView(room) });
   }
 
+  classQuestion(room) {
+    const question = room.questions[room.questionIndex];
+    return question ? { prompt: question.prompt, choices: question.choices, correctIndex: question.correctIndex } : null;
+  }
+
+  classSend(room, type, extra = {}) {
+    const question = extra.question || this.classQuestion(room);
+    const hostPayload = JSON.stringify({ type, ...extra, question, room: this.roomView(room) });
+    try { if (room.hostWs?.readyState === WebSocket.OPEN) room.hostWs.send(hostPayload); } catch {}
+    for (const player of room.players.values()) {
+      if (player.ws?.readyState !== WebSocket.OPEN) continue;
+      const playerExtra = { ...extra };
+      if (playerExtra.question && type !== "classReveal") playerExtra.question = { prompt: playerExtra.question.prompt, choices: playerExtra.question.choices };
+      if (type === "classPreview") delete playerExtra.question;
+      if (type === "classReveal") playerExtra.question = { prompt: question?.prompt, choices: question?.choices, correctIndex: question?.correctIndex };
+      if (type === "classReveal") playerExtra.result = player.answers?.[room.questionIndex] || null;
+      try { player.ws.send(JSON.stringify({ type, ...playerExtra, room: this.roomView(room) })); } catch {}
+    }
+  }
+
+  beginClassPreview(room, index) {
+    if (room.status !== "playing") return;
+    if (index >= room.questions.length) return this.finishRoom(room);
+    if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
+    room.questionIndex = index;
+    room.phase = "preview";
+    room.phaseEndsAt = Date.now() + 5000;
+    room.players.forEach(player => { player.answer = null; player.activeQuestion = null; });
+    this.classSend(room, "classPreview", { index, total: room.questions.length, phaseEndsAt: room.phaseEndsAt, question: this.classQuestion(room) });
+    const pin = room.pin;
+    room.phaseTimeout = setTimeout(() => { const current = this.rooms.get(pin); if (current?.status === "playing" && current.phase === "preview") this.showClassQuestion(current); }, 5000);
+  }
+
+  showClassQuestion(room) {
+    if (room.status !== "playing" || room.phase !== "preview") return;
+    if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
+    const source = room.questions[room.questionIndex];
+    if (!source) return this.finishRoom(room);
+    room.phase = "question";
+    room.questionStarted = Date.now();
+    room.phaseEndsAt = Date.now() + room.questionDurationSeconds * 1000;
+    for (const player of room.players.values()) {
+      player.answer = null;
+      player.activeQuestion = { questionId: source.id, prompt: source.prompt, choices: source.choices, correctIndex: source.correctIndex };
+      player.questionStarted = room.questionStarted;
+      player.questionCount = (player.questionCount || 0) + 1;
+    }
+    this.classSend(room, "classQuestion", { index: room.questionIndex, total: room.questions.length, phaseEndsAt: room.phaseEndsAt, question: this.classQuestion(room) });
+    const pin = room.pin;
+    room.phaseTimeout = setTimeout(() => { const current = this.rooms.get(pin); if (current?.status === "playing" && current.phase === "question") this.revealClassQuestion(current); }, room.questionDurationSeconds * 1000);
+  }
+
+  recordClassAnswer(room, player, choice, ws) {
+    if (room.phase !== "question" || player.answer !== null || !player.activeQuestion) return;
+    if (!Number.isInteger(choice) || choice < 0 || choice > 3) return;
+    player.answer = choice;
+    player.answerAt = Date.now();
+    const q = player.activeQuestion;
+    player.answers ||= [];
+    player.answers[room.questionIndex] = { prompt: q.prompt, selectedText: q.choices[choice], correctText: q.choices[q.correctIndex], correct: choice === q.correctIndex, score: 0 };
+    this.send(ws, "classAnswerRecorded", { answered: true });
+    this.classSend(room, "classProgress", { index: room.questionIndex, total: room.questions.length, answeredCount: [...room.players.values()].filter(p => p.answer !== null).length });
+  }
+
+  revealClassQuestion(room) {
+    if (room.status !== "playing" || room.phase !== "question") return;
+    if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
+    const question = this.classQuestion(room);
+    const players = [...room.players.values()];
+    const fastest = players.filter(p => p.answer === question.correctIndex).sort((a, b) => a.answerAt - b.answerAt);
+    fastest.forEach((player, rank) => {
+      const points = Math.max(100, 1000 - rank * 100);
+      player.score += points;
+      player.correct = (player.correct || 0) + 1;
+      player.totalTime = (player.totalTime || 0) + Math.max(0, player.answerAt - room.questionStarted);
+      player.answers[room.questionIndex].score = points;
+    });
+    const wrong = players.filter(p => p.answer !== null && p.answer !== question.correctIndex);
+    wrong.forEach(player => { player.incorrect = (player.incorrect || 0) + 1; player.answers[room.questionIndex].score = 0; });
+    const unanswered = players.filter(p => p.answer === null);
+    unanswered.forEach(player => {
+      player.incorrect = (player.incorrect || 0) + 1;
+      player.answers[room.questionIndex] = { prompt: question.prompt, selectedText: "No answer", correctText: question.choices[question.correctIndex], correct: false, score: 0 };
+    });
+    const stat = room.questionStats?.[room.questionIndex];
+    if (stat) { stat.attempts = players.length; stat.correct = fastest.length; stat.totalTime = fastest.reduce((sum, player) => sum + Math.max(0, player.answerAt - room.questionStarted), 0); }
+    room.phase = "reveal";
+    room.phaseEndsAt = Date.now() + 5000;
+    this.classSend(room, "classReveal", { index: room.questionIndex, total: room.questions.length, correctCount: fastest.length, wrongCount: wrong.length, unansweredCount: unanswered.length, answeredCount: players.length - unanswered.length, question });
+    const pin = room.pin;
+    room.phaseTimeout = setTimeout(() => { const current = this.rooms.get(pin); if (current?.status === "playing" && current.phase === "reveal") this.beginClassPreview(current, current.questionIndex + 1); }, 5000);
+  }
+
   scheduleNext(room, player, delay = 1100) {
     const pin = room.pin, id = player.id;
     setTimeout(() => {
@@ -362,7 +458,9 @@ export class LiveRoom {
     if (!room || !["lobby", "playing"].includes(room.status)) return;
     room.status = "finished";
     if (room.timerInterval) clearInterval(room.timerInterval);
+    if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
     room.timerInterval = null;
+    room.phaseTimeout = null;
     
     this.broadcast(room, "finished");
   }
@@ -393,9 +491,10 @@ export class LiveRoom {
     if (message.type === "host") {
       if (!Array.isArray(message.questions) || !message.questions.length) return this.send(ws, "error", { message: "Add questions before hosting." });
       const gameMode = String(message.gameMode || "gold-quest");
-      if (gameMode !== "gold-quest") return this.send(ws, "error", { message: "That game mode is not available yet." });
+      if (!['gold-quest', 'classroom-quiz'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
+      const questionDurationSeconds = Math.max(10, Math.min(60, Math.round(Number(message.questionDurationSeconds) || 20)));
       const duration = Number(message.durationMinutes || 15);
-      if (!Number.isFinite(duration) || duration < 1 || duration > 180) return this.send(ws, "error", { message: "Game duration must be between 1 and 180 minutes." });
+      if (gameMode === 'gold-quest' && (!Number.isFinite(duration) || duration < 1 || duration > 180)) return this.send(ws, "error", { message: "Game duration must be between 1 and 180 minutes." });
       let pin;
       do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (this.rooms.has(pin));
       const questions = message.questions.slice(0, 50).map((question, index) => ({
@@ -405,7 +504,7 @@ export class LiveRoom {
         correctIndex: Math.max(0, Math.min(3, Number(question.correctIndex) || 0)),
       })).filter((question) => question.prompt && question.choices.length === 4);
       if (!questions.length) return this.send(ws, "error", { message: "Questions must have four answer choices." });
-      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
+      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, questionDurationSeconds, phase: null, phaseEndsAt: null, phaseTimeout: null, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
       this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });
@@ -425,7 +524,13 @@ export class LiveRoom {
       client.role = "player"; client.room = room.pin; client.playerId = id;
       this.send(ws, "joined", { pin: room.pin, playerId: id });
       if (room.status === "playing") {
-        this.sendQuestion(room, room.players.get(id));
+        if (room.gameMode === 'classroom-quiz') {
+          const player = room.players.get(id);
+          if (room.phase === 'question') {
+            const q = this.classQuestion(room); player.activeQuestion = q ? { questionId: room.questionIndex, ...q } : null; player.questionStarted = room.questionStarted; player.questionCount = room.questionIndex + 1;
+            this.send(ws, 'classQuestion', { question: q ? { prompt: q.prompt, choices: q.choices } : null, index: room.questionIndex, total: room.questions.length, phaseEndsAt: room.phaseEndsAt, room: this.roomView(room) });
+          } else this.send(ws, 'classPreview', { index: room.questionIndex, total: room.questions.length, phaseEndsAt: room.phaseEndsAt, room: this.roomView(room) });
+        } else this.sendQuestion(room, room.players.get(id));
         this.broadcast(room, "scores");
       } else this.broadcast(room, "lobby");
       return;
@@ -437,6 +542,11 @@ export class LiveRoom {
     if (client.role === "host") {
       if (message.type === "start") {
         if (room.status !== "lobby") return;
+        if (room.gameMode === 'classroom-quiz') {
+          room.status = 'playing'; room.endsAt = null; room.questionIndex = -1;
+          this.beginClassPreview(room, 0);
+          return;
+        }
         room.status = "playing"; room.questionIndex = 0; room.questionStarted = Date.now(); room.endsAt = Date.now() + room.durationMinutes * 60000;
         
         for (const player of room.players.values()) this.sendQuestion(room, player);
@@ -455,9 +565,13 @@ export class LiveRoom {
         return;
       }
       if (message.type === "endGame") {
+        if (room.gameMode === 'classroom-quiz' && room.phase === 'question') this.revealClassQuestion(room);
         this.finishRoom(room);
         return;
       }
+      if (room.gameMode === 'classroom-quiz' && message.type === 'skipPreview') { this.showClassQuestion(room); return; }
+      if (room.gameMode === 'classroom-quiz' && message.type === 'skipQuestion') { this.revealClassQuestion(room); return; }
+      if (room.gameMode === 'classroom-quiz' && message.type === 'nextQuestion' && room.phase === 'reveal') { if (room.phaseTimeout) clearTimeout(room.phaseTimeout); this.beginClassPreview(room, room.questionIndex + 1); return; }
       if (message.type === "close") {
         this.broadcast(room, "closed");
         this.rooms.delete(room.pin);
@@ -476,6 +590,7 @@ export class LiveRoom {
 
     if (client.role === "player" && message.type === "answer") {
       const player = room.players.get(client.playerId);
+      if (room.gameMode === 'classroom-quiz') { this.recordClassAnswer(room, player, Number(message.choice), ws); return; }
       const question = player?.activeQuestion;
       if (!player || room.status !== "playing" || player.answer !== null || !question) return;
       if (room.endsAt && Date.now() >= room.endsAt) { this.finishRoom(room); return; }

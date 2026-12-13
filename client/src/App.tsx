@@ -351,7 +351,6 @@ if(gameStatus){
   <div className="host-live-top"><div className="host-game-timer"><span>TIME LEFT</span><strong>{gameRemaining!=null?`${Math.floor(gameRemaining/60)}:${String(gameRemaining%60).padStart(2,'0')}`:'--:--'}</strong></div></div>
   <div className="host-live-layout">
     <section className="host-live-scores"><h2><Trophy size={19}/> Live leaderboard</h2>{liveLeaderboard.length?liveLeaderboard.map((p:any,i:number)=><div className="leader-row" key={p.nickname}><b>{i+1}</b><ProfileAvatar photoURL={p.photoURL} name={p.nickname} className="leader-player-avatar"/><span>{p.nickname}</span><strong>{p.score} pts</strong></div>):<p className="muted">Scores will appear as players play.</p>}</section>
-    <section className="host-action-feed"><h2>Action feed</h2>{(gameData?.actions||[]).length?(gameData.actions.slice().reverse().map((a:any)=><div className="host-action-item" key={a.id}><span className="action-dot"/> <span>{a.text}</span></div>)):<p className="muted">Player actions will appear here.</p>}</section>
   </div>
   <p className="host-game-footnote">Players get their own randomized questions. The game ends automatically when the timer reaches zero.</p>
 </div>}

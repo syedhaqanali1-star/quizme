@@ -280,6 +280,7 @@ export class LiveRoom {
     return {
       pin: room.pin,
       setTitle: room.setTitle || "QuizMe game",
+      gameMode: room.gameMode || "gold-quest",
       status: room.status,
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
@@ -391,6 +392,8 @@ export class LiveRoom {
 
     if (message.type === "host") {
       if (!Array.isArray(message.questions) || !message.questions.length) return this.send(ws, "error", { message: "Add questions before hosting." });
+      const gameMode = String(message.gameMode || "gold-quest");
+      if (gameMode !== "gold-quest") return this.send(ws, "error", { message: "That game mode is not available yet." });
       const duration = Number(message.durationMinutes || 15);
       if (!Number.isFinite(duration) || duration < 1 || duration > 180) return this.send(ws, "error", { message: "Game duration must be between 1 and 180 minutes." });
       let pin;
@@ -402,7 +405,7 @@ export class LiveRoom {
         correctIndex: Math.max(0, Math.min(3, Number(question.correctIndex) || 0)),
       })).filter((question) => question.prompt && question.choices.length === 4);
       if (!questions.length) return this.send(ws, "error", { message: "Questions must have four answer choices." });
-      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
+      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
       this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });

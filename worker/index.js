@@ -279,6 +279,7 @@ export class LiveRoom {
   roomView(room, includeResults = false) {
     return {
       pin: room.pin,
+      setTitle: room.setTitle || "QuizMe game",
       status: room.status,
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
@@ -287,7 +288,7 @@ export class LiveRoom {
       players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null })),
       leaderboard: [...room.players.values()].sort((a, b) => b.score - a.score).map((player) => ({
         id: player.id, nickname: player.nickname, score: player.score,
-        ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0 } : {}),
+        ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0 } : {}),
       })),
       ...(includeResults ? {
         questionStats: room.questions.map((question) => {
@@ -401,7 +402,7 @@ export class LiveRoom {
         correctIndex: Math.max(0, Math.min(3, Number(question.correctIndex) || 0)),
       })).filter((question) => question.prompt && question.choices.length === 4);
       if (!questions.length) return this.send(ws, "error", { message: "Questions must have four answer choices." });
-      const room = { pin, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
+      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
       this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });

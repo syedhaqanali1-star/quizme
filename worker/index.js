@@ -206,8 +206,16 @@ export class PublishedSets {
     const url = new URL(request.url);
     if (url.pathname === "/list" && request.method === "GET") {
       const search = (url.searchParams.get("search") || "").trim().toLowerCase().slice(0, 100);
-      const entries = await this.state.storage.list({ prefix: "published:", limit: 1000 });
-      const sets = Array.from(entries.values()).filter(set => !search || (set.title + " " + set.description + " " + set.ownerName).toLowerCase().includes(search)).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 100).map(({ ownerId, ...set }) => set);
+      const storedSets = [];
+      let startAfter;
+      while (true) {
+        const page = await this.state.storage.list({ prefix: "published:", limit: 1000, ...(startAfter ? { startAfter } : {}) });
+        storedSets.push(...page.values());
+        if (page.size < 1000) break;
+        startAfter = Array.from(page.keys()).pop();
+        if (!startAfter) break;
+      }
+      const sets = storedSets.filter(set => !search || (set.title + " " + set.description + " " + set.ownerName).toLowerCase().includes(search)).sort((a, b) => b.publishedAt - a.publishedAt).map(({ ownerId, ...set }) => set);
       return json({ sets });
     }
     if (url.pathname === "/publish" && request.method === "POST") {

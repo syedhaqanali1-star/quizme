@@ -1172,3 +1172,7 @@ html[data-theme="dark"] .live-game-shell.is-dark{
 .podium-winner .podium-avatar{width:82px;height:82px;min-width:82px;flex-basis:82px;font-size:56px}
 .podium-crown-label{top:8px;right:10px;z-index:1}
 @media(max-width:680px){.live-center-card.live-results{justify-content:flex-start;overflow:visible}.podium-avatar{width:46px;height:46px;min-width:46px;flex-basis:46px;font-size:31px}.podium-winner .podium-avatar{width:54px;height:54px;min-width:54px;flex-basis:54px;font-size:36px}.podium-crown-label{top:6px;right:5px;padding:3px 6px;font-size:7px;letter-spacing:.4px}}
+
+/* Keep solo-player results compact when the podium has only one entry. */
+.podium-reveal:has(.podium-card:only-child){grid-template-columns:minmax(230px,390px);justify-content:center;align-items:center;min-height:clamp(270px,34vh,340px);padding-top:10px}
+.podium-reveal .podium-card:only-child{grid-column:1;order:1;min-height:clamp(235px,29vh,290px)}

@@ -5,6 +5,8 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
+  deleteUser,
   signInWithCustomToken,
   signOut,
   onAuthStateChanged,
@@ -48,10 +50,18 @@ const provider = new GoogleAuthProvider();
 // Explicitly keep the Google session across browser reloads.
 const persistenceReady = setPersistence(auth, browserLocalPersistence);
 
-export async function loginWithGoogle() {
+export async function loginWithGoogle(allowCreate = false) {
   await persistenceReady;
   const result = await signInWithPopup(auth, provider);
-  return { user: result.user, isNewUser: Boolean(getAdditionalUserInfo(result)?.isNewUser) };
+  const isNewUser = Boolean(getAdditionalUserInfo(result)?.isNewUser);
+  if (isNewUser && !allowCreate) { try { await deleteUser(result.user); } finally { await signOut(auth); } }
+  return { user: result.user, isNewUser };
+}
+
+export async function requestEmailPasswordReset(email: string) {
+  await persistenceReady;
+  const returnUrl = window.location.origin + "/login?reset=complete";
+  await sendPasswordResetEmail(auth, email.trim(), { url: returnUrl, handleCodeInApp: false });
 }
 
 export async function loginWithEmail(email: string, password: string) {

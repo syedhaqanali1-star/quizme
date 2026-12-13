@@ -286,7 +286,7 @@ export class LiveRoom {
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
       players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null })),
       leaderboard: [...room.players.values()].sort((a, b) => b.score - a.score).map((player) => ({
-        nickname: player.nickname, score: player.score,
+        id: player.id, nickname: player.nickname, score: player.score,
         ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0 } : {}),
       })),
       ...(includeResults ? {
@@ -307,9 +307,23 @@ export class LiveRoom {
 
   broadcast(room, type, extra = {}) {
     const hostPayload = JSON.stringify({ type, ...extra, room: this.roomView(room, type === "finished") });
-    const playerPayload = type === "finished" ? JSON.stringify({ type, ...extra, room: this.roomView(room, false) }) : hostPayload;
+    const resultPayload = type === "finished" ? this.roomView(room, false) : null;
     for (const player of room.players.values()) {
-      try { if (player.ws?.readyState === WebSocket.OPEN) player.ws.send(playerPayload); } catch {}
+      try {
+        if (player.ws?.readyState === WebSocket.OPEN) {
+          const playerPayload = type === "finished" ? JSON.stringify({
+            type, ...extra, room: resultPayload,
+            playerResult: {
+              id: player.id, nickname: player.nickname, score: player.score,
+              correct: player.correct || 0, incorrect: player.incorrect || 0,
+              totalAnswered: (player.correct || 0) + (player.incorrect || 0),
+              accuracy: player.correct + player.incorrect ? Math.round(player.correct / (player.correct + player.incorrect) * 100) : 0,
+              answers: player.answers || [],
+            },
+          }) : hostPayload;
+          player.ws.send(playerPayload);
+        }
+      } catch {}
     }
     try { if (room.hostWs?.readyState === WebSocket.OPEN) room.hostWs.send(hostPayload); } catch {}
   }
@@ -403,7 +417,7 @@ export class LiveRoom {
       const nickname = String(message.nickname || "").trim().slice(0, 20);
       if (nickname.length < 2) return this.send(ws, "error", { message: "Your name must be at least 2 characters." });
       const id = crypto.randomUUID();
-      room.players.set(id, { id, nickname, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null });
+      room.players.set(id, { id, nickname, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null, answers: [] });
       client.role = "player"; client.room = room.pin; client.playerId = id;
       this.send(ws, "joined", { pin: room.pin, playerId: id });
       if (room.status === "playing") {
@@ -462,6 +476,8 @@ export class LiveRoom {
       const elapsed = Math.max(0, Date.now() - (player.questionStarted || Date.now()));
       player.answer = answer; player.totalTime += elapsed;
       const correct = answer === question.correctIndex;
+      player.answers ||= [];
+      player.answers.push({ prompt: question.prompt, selectedText: question.choices[answer], correctText: question.choices[question.correctIndex], correct });
       const questionStat = room.questionStats?.[question.questionId];
       if (questionStat) { questionStat.attempts++; questionStat.totalTime += elapsed; if (correct) questionStat.correct++; }
       if (correct) {

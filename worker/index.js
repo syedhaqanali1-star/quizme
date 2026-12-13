@@ -288,10 +288,13 @@ export class LiveRoom {
       questionIndex: room.questionIndex,
       durationMinutes: room.durationMinutes,
       endsAt: room.endsAt || null,
+      raceStartedAt: room.gameMode === "race" ? room.raceStartedAt || null : null,
+      totalQuestions: room.questions.length,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null })),
-      leaderboard: [...room.players.values()].sort((a, b) => b.score - a.score).map((player) => ({
+      players: [...room.players.values()].map((player) => ({ id: player.id, nickname: player.nickname, score: player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { completedQuestions: player.raceIndex || 0, raceFinished: Boolean(player.raceFinishedAt), finishedInMs: player.finishedInMs || null } : {}) })),
+      leaderboard: [...room.players.values()].sort((a, b) => room.gameMode === "race" ? (Number(Boolean(b.raceFinishedAt)) - Number(Boolean(a.raceFinishedAt))) || (a.finishedInMs ?? Number.MAX_SAFE_INTEGER) - (b.finishedInMs ?? Number.MAX_SAFE_INTEGER) || b.score - a.score : b.score - a.score).map((player) => ({
         id: player.id, nickname: player.nickname, score: player.score,
+        ...(room.gameMode === "race" ? { completedQuestions: player.raceIndex || 0, raceFinished: Boolean(player.raceFinishedAt), finishedInMs: player.finishedInMs || null } : {}),
         ...(includeResults ? { correct: player.correct || 0, incorrect: player.incorrect || 0, answered: (player.correct || 0) + (player.incorrect || 0), accuracy: ((player.correct || 0) + (player.incorrect || 0)) ? Math.round((player.correct || 0) / ((player.correct || 0) + (player.incorrect || 0)) * 100) : 0, totalTimeMs: player.totalTime || 0, questionCount: player.questionCount || 0 } : {}),
       })),
       ...(includeResults ? {
@@ -324,6 +327,7 @@ export class LiveRoom {
               totalAnswered: (player.correct || 0) + (player.incorrect || 0),
               accuracy: player.correct + player.incorrect ? Math.round(player.correct / (player.correct + player.incorrect) * 100) : 0,
               answers: player.answers || [],
+              ...(room.gameMode === "race" ? { completedQuestions: player.raceIndex || 0, raceFinished: Boolean(player.raceFinishedAt), finishedInMs: player.finishedInMs || null } : {}),
             },
           }) : hostPayload;
           player.ws.send(playerPayload);
@@ -350,6 +354,52 @@ export class LiveRoom {
     player.questionStarted = Date.now();
     player.questionCount = (player.questionCount || 0) + 1;
     this.send(player.ws, "question", { question: { prompt: player.activeQuestion.prompt, choices: player.activeQuestion.choices }, index: player.questionCount - 1, total: room.questions.length, room: this.roomView(room) });
+  }
+
+  sendRaceQuestion(room, player) {
+    if (!player?.ws || room.status !== "playing" || player.raceFinishedAt) return;
+    const index = player.raceIndex || 0;
+    const source = room.questions[index];
+    if (!source) return this.finishRacePlayer(room, player);
+    player.answer = null;
+    player.activeQuestion = { questionId: index, prompt: source.prompt, choices: source.choices, correctIndex: source.correctIndex };
+    player.questionStarted = Date.now();
+    player.questionCount = index + 1;
+    this.send(player.ws, "raceQuestion", { question: { prompt: source.prompt, choices: source.choices }, index, total: room.questions.length, room: this.roomView(room) });
+  }
+
+  finishRacePlayer(room, player) {
+    if (player.raceFinishedAt) return;
+    player.raceFinishedAt = Date.now();
+    player.finishedInMs = Math.max(0, player.raceFinishedAt - player.raceStartedAt);
+    player.activeQuestion = null;
+    player.answer = null;
+    this.send(player.ws, "raceComplete", { completedQuestions: player.raceIndex || room.questions.length, total: room.questions.length, finishedInMs: player.finishedInMs, score: player.score, accuracy: player.correct + player.incorrect ? Math.round(player.correct / (player.correct + player.incorrect) * 100) : 0 });
+    this.action(room, `${player.nickname} finished the race in ${(player.finishedInMs / 1000).toFixed(1)} seconds.`);
+    if ([...room.players.values()].filter((entry) => entry.connected).every((entry) => entry.raceFinishedAt)) this.finishRoom(room);
+  }
+
+  recordRaceAnswer(room, player, choice, ws) {
+    const question = player?.activeQuestion;
+    if (room.status !== "playing" || !player || player.raceFinishedAt || player.answer !== null || !question) return;
+    if (!Number.isInteger(choice) || choice < 0 || choice >= question.choices.length) return;
+    const elapsed = Math.max(0, Date.now() - player.questionStarted);
+    const correct = choice === question.correctIndex;
+    player.answer = choice;
+    player.totalTime = (player.totalTime || 0) + elapsed;
+    player.answers ||= [];
+    player.answers[question.questionId] = { prompt: question.prompt, selectedText: question.choices[choice], correctText: question.choices[question.correctIndex], correct, score: correct ? 1000 : 0 };
+    const stat = room.questionStats?.[question.questionId];
+    if (stat) { stat.attempts++; stat.totalTime += elapsed; if (correct) stat.correct++; }
+    if (correct) { player.correct = (player.correct || 0) + 1; player.score += 1000; }
+    else player.incorrect = (player.incorrect || 0) + 1;
+    player.raceIndex = (player.raceIndex || 0) + 1;
+    player.answer = null;
+    player.activeQuestion = null;
+    this.send(ws, "raceAnswer", { correct, correctText: question.choices[question.correctIndex], score: player.score, completedQuestions: player.raceIndex });
+    if (player.raceIndex >= room.questions.length) this.finishRacePlayer(room, player);
+    else this.sendRaceQuestion(room, player);
+    this.broadcast(room, "raceProgress");
   }
 
   classQuestion(room) {
@@ -496,7 +546,7 @@ export class LiveRoom {
     if (message.type === "host") {
       if (!Array.isArray(message.questions) || !message.questions.length) return this.send(ws, "error", { message: "Add questions before hosting." });
       const gameMode = String(message.gameMode || "gold-quest");
-      if (!['gold-quest', 'classroom-quiz'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
+      if (!['gold-quest', 'classroom-quiz', 'race'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
       const questionDurationSeconds = Math.max(10, Math.min(60, Math.round(Number(message.questionDurationSeconds) || 20)));
       const duration = Number(message.durationMinutes || 15);
       if (gameMode === 'gold-quest' && (!Number.isFinite(duration) || duration < 1 || duration > 180)) return this.send(ws, "error", { message: "Game duration must be between 1 and 180 minutes." });
@@ -509,7 +559,8 @@ export class LiveRoom {
         correctIndex: Math.max(0, Math.min(3, Number(question.correctIndex) || 0)),
       })).filter((question) => question.prompt && question.choices.length === 4);
       if (!questions.length) return this.send(ws, "error", { message: "Questions must have four answer choices." });
-      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, questionDurationSeconds, phase: null, phaseEndsAt: null, phaseTimeout: null, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
+      if (gameMode === "race" && questions.length !== 10) return this.send(ws, "error", { message: "Race needs exactly 10 questions. Choose a set with at least 10 cards." });
+      const room = { pin, setTitle: String(message.setTitle || "QuizMe game").slice(0, 120), gameMode, questionDurationSeconds, phase: null, phaseEndsAt: null, phaseTimeout: null, status: "lobby", questions, questionIndex: -1, players: new Map(), hostWs: ws, lastActive: Date.now(), durationMinutes: Math.round(duration), endsAt: null, questionStarted: null, raceStartedAt: null, actions: [], questionStats: Object.fromEntries(questions.map(question => [question.id, { attempts: 0, correct: 0, totalTime: 0 }])) };
       this.rooms.set(pin, room);
       client.role = "host"; client.room = pin;
       this.send(ws, "hosted", { pin, joinUrl: `${this.env.PUBLIC_APP_URL || "https://quizme.syedhaqanali.workers.dev"}/?join=${pin}` });
@@ -529,7 +580,11 @@ export class LiveRoom {
       client.role = "player"; client.room = room.pin; client.playerId = id;
       this.send(ws, "joined", { pin: room.pin, playerId: id });
       if (room.status === "playing") {
-        if (room.gameMode === 'classroom-quiz') {
+        if (room.gameMode === 'race') {
+          const player = room.players.get(id);
+          player.raceIndex = 0; player.raceStartedAt = Date.now(); player.raceFinishedAt = null; player.finishedInMs = null;
+          this.sendRaceQuestion(room, player);
+        } else if (room.gameMode === 'classroom-quiz') {
           const player = room.players.get(id);
           if (room.phase === 'question') {
             const q = this.classQuestion(room); player.activeQuestion = q ? { questionId: room.questionIndex, ...q } : null; player.questionStarted = room.questionStarted; player.questionCount = room.questionIndex + 1;
@@ -550,6 +605,12 @@ export class LiveRoom {
         if (room.gameMode === 'classroom-quiz') {
           room.status = 'playing'; room.endsAt = null; room.questionIndex = -1;
           this.beginClassPreview(room, 0);
+          return;
+        }
+        if (room.gameMode === 'race') {
+          room.status = 'playing'; room.endsAt = null; room.raceStartedAt = Date.now();
+          for (const player of room.players.values()) { player.raceIndex = 0; player.raceStartedAt = room.raceStartedAt; player.raceFinishedAt = null; player.finishedInMs = null; player.answers = []; player.correct = 0; player.incorrect = 0; player.score = 0; player.totalTime = 0; this.sendRaceQuestion(room, player); }
+          this.broadcast(room, "raceProgress");
           return;
         }
         room.status = "playing"; room.questionIndex = 0; room.questionStarted = Date.now(); room.endsAt = Date.now() + room.durationMinutes * 60000;
@@ -595,6 +656,7 @@ export class LiveRoom {
 
     if (client.role === "player" && message.type === "answer") {
       const player = room.players.get(client.playerId);
+      if (room.gameMode === 'race') { this.recordRaceAnswer(room, player, Number(message.choice), ws); return; }
       if (room.gameMode === 'classroom-quiz') { this.recordClassAnswer(room, player, Number(message.choice), ws); return; }
       const question = player?.activeQuestion;
       if (!player || room.status !== "playing" || player.answer !== null || !question) return;

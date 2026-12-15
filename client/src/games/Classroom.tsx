@@ -40,11 +40,14 @@ export function ClassroomHost({ data, question, leaderboard, players, pin, send 
       <div className="qg-prompt-card"><h1>{question.prompt}</h1></div>
 
       {phase === "preview" && (
-        <div className="qg-stage">
-          <TimerRing seconds={seconds} total={5} label="get ready" />
-          <p className="qg-hint">Read the question — the answers appear in {seconds ?? 5} seconds.</p>
-          <button className="btn secondary" onClick={() => send("skipPreview")}><SkipForward size={16} /> Show answers now</button>
-        </div>
+        <>
+          <div className="qg-stage qg-stage-row">
+            <TimerRing seconds={seconds} total={5} label="ready" />
+            <div className="qg-bigstat"><strong>{seconds ?? 5}</strong><span>answers appear in</span></div>
+            <button className="btn secondary" onClick={() => send("skipPreview")}><SkipForward size={16} /> Show answers now</button>
+          </div>
+          <AnswerGrid choices={["• • •", "• • •", "• • •", "• • •"]} />
+        </>
       )}
 
       {phase === "question" && (
@@ -105,7 +108,7 @@ export function ClassroomPlayer({ data, question, answer, score, nickname, send 
     return (
       <section className="qg qg-player qg-center">
         <Pill>Question {question.index + 1} of {total}</Pill>
-        <TimerRing seconds={seconds} total={5} label="get ready" />
+        <TimerRing seconds={seconds} total={5} label="ready" />
         <h1 className="qg-big">Get ready, {nickname}!</h1>
         <p className="qg-hint">Look up at the main screen — the question is coming.</p>
       </section>

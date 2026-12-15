@@ -318,7 +318,7 @@ function connectGame(role: 'host' | 'player' = gameRole || 'player') {
     else if(m.type==='raceQuestion'){setGameData(m.room);if(role==='player'){setGameQuestion({...m.question,index:m.index,total:m.total,teamName:m.teamName,teamId:m.teamId,questionId:m.questionIndex,questionVersion:m.questionVersion,phase:'question'});setGameAnswer(null)}setGameStatus('playing')}
     else if(m.type==='raceAnswer'){setGameAnswer(m);setGameData((d:any)=>d?{...d,myScore:m.score}:d)}
     else if(m.type==='raceComplete'){setGameAnswer(m);setGameData((d:any)=>d?{...d,myScore:m.score,playerResult:{...(d.playerResult||{}),...m}}:d);setGameQuestion({phase:'raceWait',index:m.completedQuestions-1,total:m.total});setGameStatus('playing')}
-    else if(m.type==='raceMiss'){setGameAlert({text:m.answeredByName?`${m.answeredByName} answered wrong — back to card 1!`:'Wrong answer — your team restarts from card 1!',at:Date.now()});setGameData((d:any)=>d?{...d,myScore:0}:d)}
+    else if(m.type==='raceMiss'){setGameAlert({text:`${m.answeredByName?m.answeredByName+' answered wrong':'Wrong answer'} — back ${m.lost||0} card${m.lost===1?'':'s'}!`,at:Date.now()});setGameData((d:any)=>d?{...d,myScore:m.teamScore??d.myScore}:d)}
     else if(m.type==='raceProgress'&&m.room?.status!=='finished'){setGameData(m.room);setGameStatus(m.room?.status||'playing')}
     else if(m.type==='raceTeamWait'){setGameData(m.room);setGameQuestion({phase:'raceTeamWait',index:m.index,total:m.total,teamName:m.teamName});setGameStatus('playing')}
     else if(m.type==='amongRole'){setAmongRole(m.role);setAmongIntel(m.role==='imposter'&&m.knownImposters?.length?{text:'Other imposters: '+m.knownImposters.join(', '),signal:'teammates',names:m.knownImposters}:null)}

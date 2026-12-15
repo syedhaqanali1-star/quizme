@@ -70,13 +70,13 @@ export function RaceHost({ data, leaderboard, players, pin }: Props) {
               </div>
               <span className="qg-lane-count">{team.completedQuestions || 0}/{total}</span>
               <strong className="qg-lane-score">{done ? `${(team.finishedInMs / 1000).toFixed(1)}s` : `${fmt(team.score)} pts`}</strong>
-              {(team.resets || 0) > 0 && <span className="qg-resets" title="Wrong answers reset the team"><RotateCcw size={12} /> {team.resets}</span>}
+              {(team.resets || 0) > 0 && <span className="qg-resets" title="Wrong answers set the team back"><RotateCcw size={12} /> {team.resets}</span>}
             </article>
           );
         })}
         {!teams.length && <p className="muted">Waiting for racers…</p>}
       </div>
-      <p className="qg-hint">Clear every card first to win. A wrong answer sends the whole team back to card 1!</p>
+      <p className="qg-hint">Clear every card first to win. A wrong answer sends the whole team back 5 cards!</p>
     </section>
   );
 }

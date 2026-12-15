@@ -672,12 +672,14 @@ export class LiveRoom {
     } else {
       player.incorrect = (player.incorrect || 0) + 1;
       team.incorrect++;
-      team.score = 0; team.resets = (team.resets || 0) + 1;
-      team.memberIds.forEach((id) => { const member = room.players.get(id); if (!member) return; member.score = 0; if (member.ws?.readyState === WebSocket.OPEN) this.send(member.ws, "raceMiss", { answeredBy: player.id, teamScore: 0, completedQuestions: team.raceIndex }); });
-      team.raceIndex = 0;
-      team.memberIds.forEach((id) => { const member = room.players.get(id); if (member) member.raceIndex = 0; });
+      // A wrong answer sets the team back 5 cards (never below card 1); points are kept.
+      const before = team.raceIndex;
+      team.resets = (team.resets || 0) + 1;
+      team.raceIndex = Math.max(0, team.raceIndex - 5);
+      const lost = before - team.raceIndex;
+      team.memberIds.forEach((id) => { const member = room.players.get(id); if (!member) return; member.raceIndex = team.raceIndex; if (member.ws?.readyState === WebSocket.OPEN) this.send(member.ws, "raceMiss", { answeredBy: player.id, answeredByName: player.nickname, teamScore: team.score, completedQuestions: team.raceIndex, lost }); });
       team.attempted.clear();
-      this.action(room, `${team.name} missed a question and restarted from question 1.`);
+      this.action(room, `${team.name} missed a question and went back ${lost} card${lost === 1 ? "" : "s"}.`);
       this.sendRaceTeamQuestion(room, team);
     }
     this.broadcast(room, "raceProgress");

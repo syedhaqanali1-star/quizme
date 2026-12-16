@@ -466,3 +466,38 @@ button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}
 .bb-team{display:grid;gap:6px;font-size:12px;color:#b8c2e6}
 .bb-team>span{display:inline-flex;align-items:center;gap:6px}
 @media(max-width:480px){.bb-pop{font-size:20px}}
+
+/* ===== Tug of War ===== */
+.tw-arena{position:relative;overflow:hidden;border-radius:18px;padding:14px 16px 12px;background:radial-gradient(ellipse at 50% 0,#1b2b4d 0,transparent 60%),#0c1424;border:1px solid #22335a;color:#eef2ff;display:grid;gap:12px}
+.tw-arena.is-empty{min-height:160px;place-items:center;color:#9db4e6}
+.tw-arena.is-surge{box-shadow:0 0 0 2px #ffd75e,0 0 30px #ffd75e66;animation:tw-glow 1s ease-in-out infinite}
+@keyframes tw-glow{50%{box-shadow:0 0 0 2px #ffd75e,0 0 44px #ffd75e99}}
+.tw-surge{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:4;display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:#ffd75e;color:#3b2a00;font-weight:900;letter-spacing:.08em;font-size:12px}
+.tw-teams{display:flex;justify-content:space-between;gap:10px}
+.tw-banner{display:grid;gap:2px;padding:6px 12px;border-left:4px solid var(--c);background:#ffffff0d;border-radius:8px}
+.tw-banner b{font-size:15px;color:var(--c)}.tw-banner span{font-size:11px;color:#b8c2e6}
+.tw-banner.is-right{border-left:0;border-right:4px solid var(--c);text-align:right}
+.tw-field{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px}
+.tw-arena.is-compact .tw-field{grid-template-columns:minmax(0,1fr)}
+.tw-side{display:flex;flex-direction:column;gap:2px;align-items:center;min-width:56px}
+.tw-puller{display:block;transform:translateX(calc(var(--i)*-4px));transition:transform .25s}
+.tw-side.is-right .tw-puller{transform:translateX(calc(var(--i)*4px))}
+.tw-puller.is-pulling{transform:translateX(-10px) rotate(-6deg)}
+.tw-side.is-right .tw-puller.is-pulling{transform:translateX(10px) rotate(6deg)}
+.tw-puller .bot-shadow{display:none}
+.tw-ropezone{position:relative;height:120px}
+.tw-arena.is-compact .tw-ropezone{height:64px}
+.tw-goal{position:absolute;top:10px;bottom:10px;width:8%;background:color-mix(in srgb,var(--c) 28%,transparent);border:2px dashed var(--c);border-radius:10px}
+.tw-goal.is-left{left:0}.tw-goal.is-right{right:0}
+.tw-center{position:absolute;left:50%;top:14px;bottom:14px;width:2px;background:#ffffff33}
+.tw-rope{position:absolute;left:0;right:0;top:50%;height:10px;transform:translateY(-50%);border-radius:6px;background:repeating-linear-gradient(135deg,#d9b779 0 6px,#a8844a 6px 12px);box-shadow:0 2px 0 #0006}
+.tw-flag{position:absolute;top:50%;transform:translate(-50%,-62%);transition:left .45s cubic-bezier(.3,.9,.3,1);filter:drop-shadow(0 3px 5px #0009);z-index:2}
+.tw-pop{position:absolute;top:8%;transform:translateX(-50%);font-weight:900;font-size:20px;text-shadow:0 2px 0 #000a;animation:bb-pop 1.2s ease-out forwards;--x:0px;text-align:center;pointer-events:none}
+.tw-pop small{display:block;font-size:10px;color:#fff;font-weight:700}
+.tw-pop.is-surge{font-size:26px}
+.tw-clock{display:inline-flex;align-items:center;gap:6px;justify-self:center;font-weight:800;font-size:15px;color:#ffd75e}
+.tw-lists{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:start}
+.tw-board h2{color:var(--c)}
+.tw-tip{margin:0;font-size:12px;font-weight:700;text-align:center}
+.tw-dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+@media(max-width:900px){.tw-lists{grid-template-columns:1fr}.tw-side{min-width:40px}}

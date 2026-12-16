@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Eye, ListChecks, Pause, Play, Search, Siren, Skull, Vote, X, Zap, Check, Map as MapIcon, Volume2, VolumeX, Copy } from "lucide-react";
-import { Astro, ASTRO_COLORS, ASTRO_NAMES } from "./Astro";
+import { Astro, BotHead, ASTRO_COLORS, ASTRO_NAMES, type Dir } from "./Astro";
 import { sfx, sfxMuted, setSfxMuted } from "./sfx";
-import { AnswerGrid, GameAvatar, Pill, fmt, useNow } from "./shared";
+import { AnswerGrid, Pill, fmt, useNow } from "./shared";
 import mapData from "./amongMap.json";
 
 type CommonProps = {
@@ -81,11 +81,11 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code, 
   const [showMap, setShowMap] = useState(false);
   const [roomToast, setRoomToast] = useState("");
   const lastRoom = useRef("");
-  const motion = useRef(new Map<string, { x: number; y: number; t: number; dir: 1 | -1 }>());
+  const motion = useRef(new Map<string, { x: number; y: number; t: number; dir: Dir }>());
   const track = (id: string, x: number, y: number) => {
     const now = performance.now(), prev = motion.current.get(id);
-    if (!prev) { motion.current.set(id, { x, y, t: 0, dir: 1 }); return { walking: false, dir: 1 as 1 | -1 }; }
-    if (Math.abs(x - prev.x) + Math.abs(y - prev.y) > 0.4) { if (Math.abs(x - prev.x) > 0.3) prev.dir = x > prev.x ? 1 : -1; prev.t = now; prev.x = x; prev.y = y; }
+    if (!prev) { motion.current.set(id, { x, y, t: 0, dir: "front" }); return { walking: false, dir: "front" as Dir }; }
+    if (Math.abs(x - prev.x) + Math.abs(y - prev.y) > 0.4) { const dx = x - prev.x, dy = y - prev.y; prev.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "front" : "back"); prev.t = now; prev.x = x; prev.y = y; }
     return { walking: now - prev.t < 320, dir: prev.dir };
   };
   const focusHost = Boolean(hostView && lobby);
@@ -122,6 +122,7 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code, 
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       if (store.tele.v !== teleV.current) { teleV.current = store.tele.v; posRef.current = [store.tele.x, store.tele.y]; lastSent.current = [store.tele.x, store.tele.y]; }
+      if (import.meta.env.DEV) { const tg = (window as any).__target as [number, number] | null; if (tg) { const [px, py] = posRef.current; const dx = tg[0] - px, dy = tg[1] - py, d = Math.hypot(dx, dy); if (d < 4) (window as any).__target = null; else { const st = Math.min(d, SPEED * dt); posRef.current = [px + (dx / d) * st, py + (dy / d) * st]; } } }
       const k = keys.current;
       let vx = (k.d || k.arrowright ? 1 : 0) - (k.a || k.arrowleft ? 1 : 0) + joy.current[0];
       let vy = (k.s || k.arrowdown ? 1 : 0) - (k.w || k.arrowup ? 1 : 0) + joy.current[1];
@@ -148,6 +149,7 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code, 
   }, [hostView, send, stand]);
 
   const [mx, my] = posRef.current;
+  if (import.meta.env.DEV && !hostView) (window as any).__amongTasks = tasks;
   const scale = focusHost ? size.w / 820 : hostView ? size.w / MAP_W : Math.max(size.w / (size.w > 700 ? 1050 : 640), size.w / MAP_W, size.h / MAP_H);
   const worldW = MAP_W * scale, worldH = MAP_H * scale;
   const cx = focusHost ? 880 : mx, cy = focusHost ? 215 : my;
@@ -195,8 +197,8 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code, 
         {lobby && code && <div className="am-board" style={{ left: 880 * scale, top: 98 * scale }}><span>GAME CODE</span><b>{code}</b></div>}
         {!hostView && !lobby && <span className={`am-mark is-meet ${nearMeeting ? "is-near" : ""}`} style={{ left: MEETING_SPOT[0] * scale, top: MEETING_SPOT[1] * scale }} title="Emergency meeting"><Siren size={14} /></span>}
         {!hostView && myTasks.map((task) => { const s = STATIONS.find((item) => item.id === task.id); return s ? <span key={task.id} className={`am-mark ${task.done ? "is-done" : ""} ${task.id === nearId ? "is-near" : ""}`} style={{ left: s.x * scale, top: s.y * scale }} title={taskLabel(task.id)}>{task.done ? <Check size={14} /> : "!"}</span> : null; })}
-        {others.map(({ p, x, y }) => { const m = track(p.id, x, y); return <span key={p.id} className={`am-token ${p.alive === false ? "is-ghost" : ""}`} style={{ left: x * scale, top: y * scale }}><Astro color={p.color} letter={p.nickname} size={hostView && !lobby ? 30 : 36} walking={m.walking} facing={m.dir} ghost={p.alive === false} /><i>{p.nickname}</i></span>; })}
-        {!hostView && me && meMotion && <span className={`am-token is-me ${me.alive === false ? "is-ghost" : ""}`} style={{ left: mx * scale, top: my * scale, transition: "none" }}><Astro color={me.color} letter={me.nickname} size={38} walking={meMotion.walking} facing={meMotion.dir} ghost={me.alive === false} /><i>You</i></span>}
+        {others.map(({ p, x, y }) => { const m = track(p.id, x, y); return <span key={p.id} className={`am-token ${p.alive === false ? "is-ghost" : ""}`} style={{ left: x * scale, top: y * scale }}><Astro color={p.color} letter={p.nickname} size={hostView && !lobby ? 30 : 36} walking={m.walking} dir={m.dir} ghost={p.alive === false} /><i>{p.nickname}</i></span>; })}
+        {!hostView && me && meMotion && <span className={`am-token is-me ${me.alive === false ? "is-ghost" : ""}`} style={{ left: mx * scale, top: my * scale, transition: "none" }}><Astro color={me.color} letter={me.nickname} size={38} walking={meMotion.walking} dir={meMotion.dir} ghost={me.alive === false} /><i>You</i></span>}
       </div>
       {!hostView && !lobby && <div className="am-dark" style={{ background: `radial-gradient(circle at ${sx}px ${sy}px, rgba(0,4,14,0) ${vr * 0.55}px, rgba(0,4,14,.8) ${vr}px)` }} />}
       {roomToast && <div className="am-room-toast" key={roomToast}>{roomToast}</div>}
@@ -279,7 +281,7 @@ export function AmongHost({ data, players, leaderboard, pin, send }: CommonProps
       <div className="qg-roster">
         {leaderboard.map((player: any) => (
           <article key={player.id} className={`qg-roster-card ${player.alive === false ? "is-ghost" : ""}`}>
-            <GameAvatar player={player} size={38} />
+            <BotHead color={player.color} size={42} />
             <div><b>{player.nickname}</b><small>{player.alive === false ? "Ejected" : player.hasAnswered ? "Doing a task" : "Exploring"}</small></div>
             <strong>{fmt(player.score)}⚡</strong>
           </article>
@@ -370,7 +372,7 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
               <div className="qg-vote-grid">
                 {others.map((player) => (
                   <button key={player.id} type="button" className="qg-vote-card" disabled={voted || paused} onClick={() => send("amongVote", { targetId: player.id })}>
-                    <GameAvatar player={player} size={44} /><b>{player.nickname}</b>{teammates.includes(player.nickname) && <small>☠ partner</small>}
+                    <BotHead color={player.color} size={52} /><b>{player.nickname}</b>{teammates.includes(player.nickname) && <small>☠ partner</small>}
                   </button>
                 ))}
               </div>
@@ -417,7 +419,7 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
           <div className="am-pick">
             {others.map((player) => (
               <button key={player.id} type="button" className={`qg-person ${picked === player.id ? "is-picked" : ""}`} onClick={() => setTarget(picked === player.id ? null : player.id)}>
-                <GameAvatar player={player} size={28} /><span className="qg-person-name">{player.nickname}{teammates.includes(player.nickname) && <em className="qg-partner">☠</em>}</span>
+                <BotHead color={player.color} size={30} /><span className="qg-person-name">{player.nickname}{teammates.includes(player.nickname) && <em className="qg-partner">☠</em>}</span>
               </button>
             ))}
           </div>
@@ -463,7 +465,7 @@ export function AmongLobbyHost({ players, pin, send, onStart, notify }: { player
       <WorldMap players={players} send={send} hostView lobby code={pin} />
       <div className="am-hl-roster">
         <b>{players.length} in the Main Hall</b>
-        {players.map((p) => <span key={p.id} className="am-hl-chip"><Astro color={p.color} letter={p.nickname} size={22} /> {p.nickname}</span>)}
+        {players.map((p) => <span key={p.id} className="am-hl-chip"><BotHead color={p.color} size={24} /> {p.nickname}</span>)}
         {!players.length && <em>Waiting for players to join…</em>}
       </div>
     </div>

@@ -1,27 +1,45 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Eye, ListChecks, Pause, Play, Search, Siren, Skull, Vote, X, Zap, Check } from "lucide-react";
 import { AnswerGrid, GameAvatar, Pill, fmt, useNow } from "./shared";
+import mapData from "./amongMap.json";
 
 type CommonProps = {
   data: any; question: any; players: any[]; leaderboard: any[]; pin: string; messages?: any[];
   send: (type: string, extra?: any) => void;
 };
 
-/* ---- station map (percent of the map image; x/y is where tokens and task marks sit) ---- */
-const ROOMS: Record<string, { name: string; x: number; y: number; w: number; h: number }> = {
-  quiz: { name: "Quiz Engine", x: 22.1, y: 28, w: 14, h: 16 },
-  hall: { name: "Main Hall", x: 52.2, y: 26, w: 18, h: 20 },
-  rewards: { name: "Rewards", x: 74.2, y: 26, w: 11, h: 16 },
-  players: { name: "Players Room", x: 9.6, y: 53, w: 12, h: 16 },
-  security: { name: "Security", x: 34.9, y: 47, w: 14, h: 14 },
-  admin: { name: "Admin", x: 65.6, y: 56, w: 13, h: 16 },
-  nav: { name: "Navigation", x: 89.5, y: 54, w: 13, h: 16 },
-  tasks: { name: "Tasks", x: 40.1, y: 66, w: 14, h: 14 },
-  storage: { name: "Storage", x: 22.1, y: 80, w: 14, h: 14 },
-  comms: { name: "Communications", x: 52, y: 89, w: 18, h: 12 },
-  launch: { name: "Launch Bay", x: 75.1, y: 81, w: 14, h: 16 },
-};
-const START_ROOM = "hall";
+const MAP_W = mapData.w, MAP_H = mapData.h;
+const SPEED = 330;
+const VISION = 360;
+const STATIONS: Array<{ id: string; room: string; x: number; y: number }> = mapData.stations;
+const ROOM_NAMES: Record<string, string> = { quiz: "Quiz Engine", hall: "Main Hall", rewards: "Rewards", players: "Players Room", security: "Security", admin: "Admin", nav: "Navigation", tasks: "Tasks", storage: "Storage", comms: "Communications", launch: "Launch Bay" };
+
+function inPoly(x: number, y: number, poly: number[][]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function walkable(x: number, y: number) {
+  return (mapData.rects as number[][]).some(([x1, y1, x2, y2]) => x >= x1 && x <= x2 && y >= y1 && y <= y2) || (mapData.polys as number[][][]).some((poly) => inPoly(x, y, poly));
+}
+const R = 10;
+function canStand(x: number, y: number) {
+  return walkable(x, y) && walkable(x + R, y) && walkable(x - R, y) && walkable(x, y + R) && walkable(x, y - R);
+}
+
+/* ---- live positions live outside React so 8 updates/sec don't re-render the whole app ---- */
+const store = { pos: new Map<string, [number, number]>(), listeners: new Set<() => void>(), tele: { x: mapData.spawn[0], y: mapData.spawn[1], v: 0 } };
+const notify = () => store.listeners.forEach((fn) => fn());
+export function setAmongPositions(list: Array<[string, number, number]>) { store.pos = new Map(list.map(([id, x, y]) => [id, [x, y] as [number, number]])); notify(); }
+export function teleportAmong(x: number, y: number) { store.tele = { x, y, v: store.tele.v + 1 }; notify(); }
+function useStore() {
+  const [, force] = useState(0);
+  useEffect(() => { const fn = () => force((n) => n + 1); store.listeners.add(fn); return () => { store.listeners.delete(fn); }; }, []);
+}
+
 const TASK_NAMES: Record<string, [string, string]> = {
   quiz: ["Load the questions", "Check the answer key"], hall: ["Sync the scoreboard", "Wipe the console"], rewards: ["Polish the trophy", "Count the stars"],
   players: ["Check the seats", "Reset the headsets"], security: ["Review the cameras", "Lock the door log"], admin: ["Swipe the card", "Update the roster"],
@@ -46,33 +64,108 @@ function Feed({ items }: { items: any[] }) {
   return <div className="qg-feed" aria-live="polite">{[...items].reverse().slice(0, 2).map((item) => <p key={item.id} className={`is-${item.tone}`}>{item.text}</p>)}</div>;
 }
 
-function ShipMap({ players, myId, myRoom, tasks, showAll, onRoom, onStation }: { players: any[]; myId?: string; myRoom?: string; tasks?: any[]; showAll?: boolean; onRoom?: (id: string) => void; onStation?: (id: string) => void }) {
-  const wrap = useRef<HTMLDivElement | null>(null);
+function WorldMap({ players, myId, tasks, blocked, send, hostView }: { players: any[]; myId?: string; tasks?: any[]; blocked?: boolean; send: (type: string, extra?: any) => void; hostView?: boolean }) {
+  useStore();
+  const viewRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ w: 360, h: 420 });
+  const start = (() => { const me = players.find((p) => p.id === myId); return me?.x ? [me.x, me.y] : [store.tele.x, store.tele.y]; })();
+  const posRef = useRef<[number, number]>([start[0], start[1]]);
+  const keys = useRef<Record<string, boolean>>({});
+  const joy = useRef<[number, number]>([0, 0]);
+  const knob = useRef<HTMLSpanElement | null>(null);
+  const lastSent = useRef<[number, number]>([-1, -1]);
+  const teleV = useRef(store.tele.v);
+  const [, frame] = useState(0);
+  const blockedRef = useRef(Boolean(blocked));
+  blockedRef.current = Boolean(blocked);
+
   useEffect(() => {
-    const box = wrap.current, el = box?.querySelector<HTMLElement>(".am-room.is-here");
-    if (box && el) box.scrollTo({ left: Math.max(0, el.offsetLeft - box.clientWidth / 2), behavior: "smooth" });
-  }, [myRoom]);
+    const el = viewRef.current; if (!el) return;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (hostView) return;
+    const typing = (event: Event) => { const t = event.target as HTMLElement | null; return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"); };
+    const down = (event: KeyboardEvent) => { if (typing(event)) return; const k = event.key.toLowerCase(); if (["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) event.preventDefault(); keys.current[k] = true; };
+    const up = (event: KeyboardEvent) => { keys.current[event.key.toLowerCase()] = false; };
+    window.addEventListener("keydown", down); window.addEventListener("keyup", up);
+    let raf = 0, last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (store.tele.v !== teleV.current) { teleV.current = store.tele.v; posRef.current = [store.tele.x, store.tele.y]; lastSent.current = [store.tele.x, store.tele.y]; }
+      const k = keys.current;
+      let vx = (k.d || k.arrowright ? 1 : 0) - (k.a || k.arrowleft ? 1 : 0) + joy.current[0];
+      let vy = (k.s || k.arrowdown ? 1 : 0) - (k.w || k.arrowup ? 1 : 0) + joy.current[1];
+      const len = Math.hypot(vx, vy);
+      if (len > 1) { vx /= len; vy /= len; }
+      if (!blockedRef.current && len > 0.05) {
+        const [px, py] = posRef.current;
+        const nx = px + vx * SPEED * dt, ny = py + vy * SPEED * dt;
+        let x = px, y = py;
+        if (canStand(nx, py)) x = nx;
+        if (canStand(x, ny)) y = ny;
+        posRef.current = [x, y];
+      }
+      frame((n) => (n + 1) % 1000000);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const timer = setInterval(() => {
+      const [x, y] = posRef.current;
+      if (blockedRef.current) return;
+      if (Math.abs(x - lastSent.current[0]) + Math.abs(y - lastSent.current[1]) > 1) { lastSent.current = [x, y]; send("pos", { x: Math.round(x), y: Math.round(y) }); }
+    }, 100);
+    return () => { cancelAnimationFrame(raf); clearInterval(timer); window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+  }, [hostView, send]);
+
+  const [mx, my] = posRef.current;
+  const scale = hostView ? size.w / MAP_W : Math.max(size.w / (size.w > 700 ? 1050 : 640), size.w / MAP_W, size.h / MAP_H);
+  const worldW = MAP_W * scale, worldH = MAP_H * scale;
+  const tx = hostView ? 0 : Math.min(0, Math.max(size.w - worldW, size.w / 2 - mx * scale));
+  const ty = hostView ? 0 : Math.min(0, Math.max(size.h - worldH, size.h / 2 - my * scale));
+  const myTasks = (tasks || []);
+  const near = hostView ? null : myTasks.map((task) => ({ task, s: STATIONS.find((s) => s.id === task.id)! })).filter((item) => item.s && !item.task.done && Math.hypot(item.s.x - mx, item.s.y - my) < 80).sort((a, b) => Math.hypot(a.s.x - mx, a.s.y - my) - Math.hypot(b.s.x - mx, b.s.y - my))[0] || null;
+  const nearId = near?.task.id;
+  const use = useCallback(() => { if (!nearId) return; const [x, y] = posRef.current; send("pos", { x: Math.round(x), y: Math.round(y) }); send("startTask", { station: nearId }); }, [nearId, send]);
+  useEffect(() => {
+    if (hostView) return;
+    const onKey = (event: KeyboardEvent) => { const t = event.target as HTMLElement | null; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return; if (["e", " ", "enter"].includes(event.key.toLowerCase())) use(); };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  }, [use, hostView]);
+
+  const joyDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const pad = event.currentTarget; pad.setPointerCapture(event.pointerId);
+    const move = (e: PointerEvent) => {
+      const r = pad.getBoundingClientRect();
+      let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+      joy.current = [Math.abs(dx) < 0.15 ? 0 : dx, Math.abs(dy) < 0.15 ? 0 : dy];
+      if (knob.current) knob.current.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
+    };
+    const end = () => { joy.current = [0, 0]; if (knob.current) knob.current.style.transform = "translate(0,0)"; pad.removeEventListener("pointermove", move); pad.removeEventListener("pointerup", end); pad.removeEventListener("pointercancel", end); };
+    pad.addEventListener("pointermove", move); pad.addEventListener("pointerup", end); pad.addEventListener("pointercancel", end);
+    move(event.nativeEvent);
+  };
+
+  const others = players.filter((p) => p.id !== myId).map((p) => { const pos = store.pos.get(p.id); return { p, x: pos ? pos[0] : p.x, y: pos ? pos[1] : p.y }; }).filter((o) => o.x != null && (hostView || Math.hypot(o.x - mx, o.y - my) <= VISION));
+  const me = players.find((p) => p.id === myId);
   return (
-    <div className="am-wrap" ref={wrap}>
-      <div className="am-map">
-        {Object.entries(ROOMS).map(([id, room]) => {
-          const here = players.filter((player) => (player.roomId || START_ROOM) === id && (showAll || player.id === myId || id === myRoom));
-          const stations = (tasks || []).filter((task) => roomOf(task.id) === id);
-          return (
-            <div key={id} className={`am-room ${myRoom === id ? "is-here" : ""}`} style={{ left: `${room.x - room.w / 2}%`, top: `${room.y - room.h / 2}%`, width: `${room.w}%`, height: `${room.h}%` }}>
-              <button type="button" className="am-room-hit" disabled={!onRoom} onClick={() => onRoom?.(id)} aria-label={`Go to ${room.name}`} />
-              <div className="am-stations">
-                {stations.map((task) => (
-                  <button key={task.id} type="button" className={`am-station ${task.done ? "is-done" : ""}`} disabled={task.done || !onStation} title={taskLabel(task.id)} onClick={() => onStation?.(task.id)}>{task.done ? <Check size={12} /> : "!"}</button>
-                ))}
-              </div>
-              <div className="am-tokens">
-                {here.slice(0, 8).map((player) => <span key={player.id} className={`am-token ${player.id === myId ? "is-me" : ""} ${player.alive === false ? "is-ghost" : ""}`} title={player.nickname}><GameAvatar player={player} size={22} /></span>)}
-              </div>
-            </div>
-          );
-        })}
+    <div className={`am-view ${hostView ? "is-host" : ""}`} ref={viewRef} style={hostView ? { height: size.w * (MAP_H / MAP_W) } : undefined}>
+      <div className="am-world" style={{ width: worldW, height: worldH, transform: `translate(${tx}px, ${ty}px)` }}>
+        {!hostView && myTasks.map((task) => { const s = STATIONS.find((item) => item.id === task.id); return s ? <span key={task.id} className={`am-mark ${task.done ? "is-done" : ""} ${task.id === nearId ? "is-near" : ""}`} style={{ left: s.x * scale, top: s.y * scale }} title={taskLabel(task.id)}>{task.done ? <Check size={14} /> : "!"}</span> : null; })}
+        {others.map(({ p, x, y }) => <span key={p.id} className={`am-token ${p.alive === false ? "is-ghost" : ""}`} style={{ left: x * scale, top: y * scale }}><GameAvatar player={p} size={30} /><i>{p.nickname}</i></span>)}
+        {!hostView && me && <span className={`am-token is-me ${me.alive === false ? "is-ghost" : ""}`} style={{ left: mx * scale, top: my * scale, transition: "none" }}><GameAvatar player={me} size={32} /><i>You</i></span>}
       </div>
+      {!hostView && (
+        <>
+          <div className="am-joy" onPointerDown={joyDown} aria-label="Move"><span ref={knob} /></div>
+          <button type="button" className="am-use" disabled={!nearId || blocked} onClick={use}>{nearId ? `Use · ${taskLabel(nearId)}` : "Walk to a !"}</button>
+        </>
+      )}
     </div>
   );
 }
@@ -131,13 +224,13 @@ export function AmongHost({ data, players, leaderboard, pin, send }: CommonProps
       {phase === "talk" && <div className="qg-meeting"><div className="qg-meeting-head"><Siren size={20} /><div><span className="eyebrow">EMERGENCY MEETING</span><h2>Called by {data.meetingCallBy}</h2></div></div><ChatLog messages={data.meetingMessages || []} /></div>}
       {phase === "vote" && <div className="qg-meeting"><div className="qg-meeting-head"><Vote size={20} /><div><span className="eyebrow">VOTING</span><h2>{data.votesCast || 0}/{data.eligibleVoters || 0} votes cast</h2></div></div></div>}
       {phase === "ejection" && <Ejection data={data} />}
-      {!meeting && <ShipMap players={players} showAll />}
+      {!meeting && <WorldMap players={players} send={send} hostView />}
       <Feed items={data.amongFeed || []} />
       <div className="qg-roster">
         {leaderboard.map((player: any) => (
           <article key={player.id} className={`qg-roster-card ${player.alive === false ? "is-ghost" : ""}`}>
             <GameAvatar player={player} size={38} />
-            <div><b>{player.nickname}</b><small>{player.alive === false ? "Ejected" : ROOMS[players.find((p) => p.id === player.id)?.roomId || START_ROOM]?.name}</small></div>
+            <div><b>{player.nickname}</b><small>{player.alive === false ? "Ejected" : player.hasAnswered ? "Doing a task" : "Exploring"}</small></div>
             <strong>{fmt(player.score)}⚡</strong>
           </article>
         ))}
@@ -165,14 +258,11 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
   const isImposter = role === "imposter";
   const me = players.find((player) => player.id === playerId);
   const ghost = me?.alive === false;
-  const myRoom = me?.roomId || START_ROOM;
   const teammates: string[] = intel?.signal === "teammates" ? intel.names || [] : [];
   const [target, setTarget] = useState<string | null>(null);
   const [toast, setToast] = useState(true);
-  const [hint, setHint] = useState("");
   const [readyAt, setReadyAt] = useState(0);
   useEffect(() => { if (role) { setToast(true); const t = setTimeout(() => setToast(false), 2000); return () => clearTimeout(t); } }, [role]);
-  useEffect(() => { if (!hint) return; const t = setTimeout(() => setHint(""), 2200); return () => clearTimeout(t); }, [hint]);
 
   if (!role) return <section className="qg qg-player qg-center"><div className="qg-spinner" /><h1 className="qg-big">Joining the game…</h1></section>;
 
@@ -182,14 +272,9 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
   const picked = target && others.some((p) => p.id === target) ? target : null;
   const inMeeting = phase === "talk" || phase === "vote" || phase === "ejection";
   const answering = Boolean(question?.prompt);
+  const ghostFrozen = false;
   const answered = Boolean(answer && answer.correct !== undefined);
   const voted = Boolean(me?.hasVoted);
-
-  const onStation = (id: string) => {
-    if (paused) return;
-    if (roomOf(id) !== myRoom) return setHint(`Walk to ${ROOMS[roomOf(id)].name} first`);
-    send("startTask", { station: id });
-  };
 
   return (
     <section className={`qg qg-player qg-among-player ${ghost ? "is-ghost-view" : ""}`}>
@@ -254,11 +339,11 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
 
       {!inMeeting && !answering && (
         <>
-          <ShipMap players={players} myId={playerId} myRoom={myRoom} tasks={tasks} onRoom={(id) => !paused && send("move", { to: id })} onStation={onStation} />
-          <p className="qg-hint qg-center-text">{hint || `You are in ${ROOMS[myRoom]?.name}. Tap a room to walk there, tap ! to do a task.`}</p>
+          <WorldMap players={players} myId={playerId} tasks={tasks} blocked={paused || ghostFrozen} send={send} />
+          <p className="qg-hint qg-center-text">Move with the joystick, or WASD / arrow keys. Walk to a ! and press Use (or E).</p>
           <div className="am-tasklist">
             <h3>Your tasks {!isImposter ? "" : <small>(fake — blend in)</small>}</h3>
-            {tasks.map((task) => <button key={task.id} type="button" className={task.done ? "is-done" : ""} disabled={task.done} onClick={() => onStation(task.id)}>{task.done ? <Check size={14} /> : "!"} {taskLabel(task.id)} <small>{ROOMS[roomOf(task.id)].name}</small></button>)}
+            {tasks.map((task) => <button key={task.id} type="button" className={task.done ? "is-done" : ""} disabled>{task.done ? <Check size={14} /> : "!"} {taskLabel(task.id)} <small>{ROOM_NAMES[roomOf(task.id)]}</small></button>)}
           </div>
         </>
       )}

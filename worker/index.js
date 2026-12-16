@@ -239,13 +239,9 @@ export class PublishedSets {
   }
 }
 
-const AMONG_ROOMS = {
-  quiz: ["hall", "players", "security"], hall: ["quiz", "rewards", "admin", "comms", "tasks", "security"], rewards: ["hall", "nav", "admin"],
-  players: ["quiz", "storage", "security"], security: ["quiz", "players", "hall", "tasks"], admin: ["hall", "rewards", "nav", "launch"],
-  nav: ["rewards", "admin", "launch"], tasks: ["security", "hall", "comms"], storage: ["players", "comms"],
-  comms: ["hall", "tasks", "storage", "launch"], launch: ["nav", "admin", "comms"],
-};
-const AMONG_STATIONS = Object.keys(AMONG_ROOMS).flatMap((room) => [0, 1].map((n) => ({ id: `${room}:${n}`, room })));
+const AMONG_STATIONS = [{"id": "quiz:0", "room": "quiz", "x": 300, "y": 175}, {"id": "quiz:1", "room": "quiz", "x": 400, "y": 255}, {"id": "hall:0", "room": "hall", "x": 790, "y": 330}, {"id": "hall:1", "room": "hall", "x": 950, "y": 320}, {"id": "rewards:0", "room": "rewards", "x": 1215, "y": 165}, {"id": "rewards:1", "room": "rewards", "x": 1290, "y": 235}, {"id": "players:0", "room": "players", "x": 105, "y": 400}, {"id": "players:1", "room": "players", "x": 210, "y": 545}, {"id": "security:0", "room": "security", "x": 500, "y": 435}, {"id": "security:1", "room": "security", "x": 650, "y": 440}, {"id": "admin:0", "room": "admin", "x": 1060, "y": 525}, {"id": "admin:1", "room": "admin", "x": 1130, "y": 405}, {"id": "nav:0", "room": "nav", "x": 1450, "y": 400}, {"id": "nav:1", "room": "nav", "x": 1560, "y": 500}, {"id": "tasks:0", "room": "tasks", "x": 600, "y": 595}, {"id": "tasks:1", "room": "tasks", "x": 760, "y": 610}, {"id": "storage:0", "room": "storage", "x": 285, "y": 665}, {"id": "storage:1", "room": "storage", "x": 420, "y": 745}, {"id": "comms:0", "room": "comms", "x": 790, "y": 800}, {"id": "comms:1", "room": "comms", "x": 985, "y": 790}, {"id": "launch:0", "room": "launch", "x": 1200, "y": 700}, {"id": "launch:1", "room": "launch", "x": 1330, "y": 785}];
+const AMONG_SPAWN = [880, 240];
+const AMONG_SPEED = 330;
 
 export class LiveRoom {
   constructor(state, env) {
@@ -329,7 +325,7 @@ export class LiveRoom {
       tasksGoal: room.gameMode === "among-us" ? room.taskGoal || 0 : null,
       totalQuestions: room.questions.length,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "among-us" ? { alive: player.alive !== false, hasAnswered: Boolean(player.activeTask), roomId: player.roomId || "hall", hasVoted: Boolean(room.votes?.has(player.id)) } : {}) }; }),
+      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "among-us" ? { alive: player.alive !== false, hasAnswered: Boolean(player.activeTask), x: Math.round(player.x || 0), y: Math.round(player.y || 0), hasVoted: Boolean(room.votes?.has(player.id)) } : {}) }; }),
       teams: room.gameMode === "race" ? raceTeams.map((team) => ({ id: team.id, name: team.name, color: team.color ?? 0, resets: team.resets || 0, memberIds: team.memberIds, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), memberProfiles: team.memberIds.map((id) => { const member = room.players.get(id); return member ? { id: member.id, nickname: member.nickname, photoURL: member.photoURL || null } : null; }).filter(Boolean), photoURL: room.players.get(team.memberIds[0])?.photoURL || null, score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null })) : [],
       leaderboard,
       ...(includeResults ? {
@@ -855,6 +851,8 @@ export class LiveRoom {
     if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
     if (room.amongProgressTimer) clearTimeout(room.amongProgressTimer);
     room.amongProgressTimer = null;
+    if (room.posTimer) clearTimeout(room.posTimer);
+    room.posTimer = null;
     for (const player of room.players.values()) { clearTimeout(player.moveTimer); if (player.activeTask) clearTimeout(player.activeTask.timer); player.moveTimer = null; }
   }
 
@@ -927,7 +925,8 @@ export class LiveRoom {
     for (const player of players) {
       player.role = imposterIds.has(player.id) ? "imposter" : "crewmate";
       player.alive = true; player.score = 0; player.correct = 0; player.incorrect = 0; player.answers = [];
-      player.roomId = "hall"; player.moveTimer = null; player.activeTask = null; player.taskLockUntil = 0;
+      player.moveTimer = null; player.activeTask = null; player.taskLockUntil = 0;
+      { const [sx, sy] = this.amongSpawnPoint(players.indexOf(player), players.length); player.x = sx; player.y = sy; player.posAt = Date.now(); }
       player.amongOrder = null; player.amongCursor = 0;
       player.sabotageReadyAt = 0;
       player.tasks = [...stationIds].sort(() => Math.random() - 0.5).slice(0, perPlayer);
@@ -937,36 +936,49 @@ export class LiveRoom {
       this.send(player.ws, "amongTasks", { tasks: this.amongTaskList(player) });
     }
     this.amongSetPhase(room, "roleReveal", 2500);
+    for (const player of players) this.send(player.ws, "amongTeleport", { x: player.x, y: player.y });
+    this.amongBroadcastPos(room, true);
   }
 
-  amongPath(from, to) {
-    if (!AMONG_ROOMS[from] || !AMONG_ROOMS[to]) return null;
-    const prev = { [from]: null }, queue = [from];
-    while (queue.length) {
-      const node = queue.shift();
-      if (node === to) break;
-      for (const next of AMONG_ROOMS[node]) if (!(next in prev)) { prev[next] = node; queue.push(next); }
-    }
-    if (!(to in prev)) return null;
-    const path = []; for (let node = to; node !== from; node = prev[node]) path.unshift(node);
-    return path;
+  amongSpawnPoint(index, total) {
+    const angle = (index / Math.max(1, total)) * Math.PI * 2;
+    return [Math.round(AMONG_SPAWN[0] + Math.cos(angle) * 70), Math.round(AMONG_SPAWN[1] + Math.sin(angle) * 55)];
   }
 
-  amongMove(room, player, to, ws) {
+  amongTeleportAll(room) {
+    const list = [...room.players.values()];
+    list.forEach((player, i) => { const [x, y] = this.amongSpawnPoint(i, list.length); player.x = x; player.y = y; player.posAt = Date.now(); this.send(player.ws, "amongTeleport", { x, y }); });
+    this.amongBroadcastPos(room, true);
+  }
+
+  // Players send their own position (client-side collision); the server only limits speed and keeps it on the map.
+  amongPosition(room, player, x, y) {
     if (room.status !== "playing" || room.amongPhase !== "playing" || !player || player.activeTask) return;
-    const path = this.amongPath(player.roomId, String(to));
-    if (!path || !path.length) return;
-    clearTimeout(player.moveTimer);
-    const pin = room.pin, id = player.id;
-    const step = (i) => {
-      const active = this.rooms.get(pin), who = active?.players.get(id);
-      if (!active || !who || active.status !== "playing" || active.amongPhase !== "playing") return;
-      who.roomId = path[i];
-      this.amongQueueProgress(active);
-      if (i + 1 < path.length) who.moveTimer = setTimeout(() => step(i + 1), 750); else who.moveTimer = null;
+    x = Number(x); y = Number(y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const now = Date.now();
+    const dt = Math.min(1.2, Math.max(0.08, (now - (player.posAt || now)) / 1000));
+    const limit = AMONG_SPEED * 1.5 * dt + 25;
+    let dx = x - player.x, dy = y - player.y; const dist = Math.hypot(dx, dy);
+    if (dist > limit) { dx = dx / dist * limit; dy = dy / dist * limit; }
+    player.x = Math.min(1660, Math.max(10, player.x + dx));
+    player.y = Math.min(930, Math.max(10, player.y + dy));
+    player.posAt = now;
+    this.amongBroadcastPos(room);
+  }
+
+  amongBroadcastPos(room, now = false) {
+    if (room.posTimer && !now) return;
+    if (room.posTimer) clearTimeout(room.posTimer);
+    const send = () => {
+      room.posTimer = null;
+      if (room.status !== "playing" && room.status !== "paused") return;
+      const list = [...room.players.values()].map((player) => [player.id, Math.round(player.x), Math.round(player.y)]);
+      const payload = { p: list };
+      for (const player of room.players.values()) this.send(player.ws, "amongPos", payload);
+      if (room.hostWs) this.send(room.hostWs, "amongPos", payload);
     };
-    player.moveTimer = setTimeout(() => step(0), 750);
-    player.movingTo = path[path.length - 1];
+    if (now) send(); else room.posTimer = setTimeout(send, 110);
   }
 
   amongPickQuestion(room, player) {
@@ -990,7 +1002,7 @@ export class LiveRoom {
     if (room.status !== "playing" || room.amongPhase !== "playing" || !player || player.activeTask || !room.questions.length) return;
     const station = AMONG_STATIONS.find((item) => item.id === stationId);
     if (!station || !player.tasks.includes(stationId) || player.tasksDoneSet.has(stationId)) return;
-    if (player.roomId !== station.room || player.moveTimer) return this.send(ws, "error", { message: "Walk to that room first." });
+    if (Math.hypot((player.x || 0) - station.x, (player.y || 0) - station.y) > 95) return this.send(ws, "error", { message: "Walk closer to the task first." });
     if (Date.now() < player.taskLockUntil) return;
     player.activeTask = { station: stationId, qIndex: this.amongPickQuestion(room, player), timer: null, endsAt: 0 };
     this.amongServeTask(room, player, room.questionDurationSeconds * 1000);
@@ -1073,9 +1085,10 @@ export class LiveRoom {
     room.votes = new Map();
     room.lastEjection = null;
     for (const player of room.players.values()) {
-      clearTimeout(player.moveTimer); player.moveTimer = null; player.roomId = "hall";
+      clearTimeout(player.moveTimer); player.moveTimer = null;
       if (player.activeTask) { clearTimeout(player.activeTask.timer); player.activeTask = null; this.send(player.ws, "amongTaskClosed", {}); }
     }
+    this.amongTeleportAll(room);
     this.amongFeedAdd(room, `${caller.nickname} called an emergency meeting.`, "info");
     this.amongSetPhase(room, "talk", 25000);
   }
@@ -1138,7 +1151,9 @@ export class LiveRoom {
     const knownImposters = player.role === "imposter" ? [...room.players.values()].filter((candidate) => candidate.role === "imposter" && candidate.id !== player.id).map((candidate) => candidate.nickname) : [];
     this.send(player.ws, "amongRole", { role: player.role, knownImposters, resume: true });
     this.send(player.ws, "amongTasks", { tasks: this.amongTaskList(player) });
+    this.send(player.ws, "amongTeleport", { x: player.x, y: player.y });
     this.send(player.ws, "amongProgress", { room: this.roomView(room) });
+    this.amongBroadcastPos(room, true);
     if (player.activeTask && room.status === "playing") this.amongServeTask(room, player, Math.max(1000, player.activeTask.endsAt - Date.now()));
   }
 
@@ -1547,7 +1562,7 @@ export class LiveRoom {
       if (message.type === "answer") { this.answerAmongQuestion(room, player, Number(message.choice), ws); return; }
       if (message.type === "investigate") { this.investigateAmongPlayer(room, player, message.targetId, ws); return; }
       if (message.type === "sabotage") { this.sabotageAmong(room, player, ws); return; }
-      if (message.type === "move") { this.amongMove(room, player, message.to, ws); return; }
+      if (message.type === "pos") { this.amongPosition(room, player, message.x, message.y); return; }
       if (message.type === "startTask") { this.amongStartTask(room, player, String(message.station || ""), ws); return; }
       if (message.type === "callMeeting") { this.callAmongMeeting(room, player, ws); return; }
       if (message.type === "amongChat") { this.recordAmongChat(room, player, message.text, ws); return; }

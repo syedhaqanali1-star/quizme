@@ -278,19 +278,23 @@ button.qg-answer:disabled{cursor:not-allowed;opacity:.72}
 button.qg-person{width:100%;text-align:left;cursor:pointer;background:transparent;border:1px solid transparent}
 button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}
 
-/* Among Us station map (image background) */
-.am-wrap{width:100%;overflow-x:auto;border-radius:18px;background:#050b1c}
-.am-map{position:relative;width:100%;max-width:min(100%,calc(66vh * 1.78));margin:0 auto;aspect-ratio:1672/941;background:#050b1c url(/among-map.jpg) center/100% 100% no-repeat}
-.am-room{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;box-sizing:border-box}
-.am-room.is-here{box-shadow:0 0 0 2px #ffd54a,0 0 14px rgba(255,213,74,.6);background:rgba(255,213,74,.12)}
-.am-room-hit{position:absolute;inset:0;background:transparent;border:0;border-radius:inherit;cursor:pointer;z-index:1}
-.am-room-hit:disabled{cursor:default}
-.am-stations{position:relative;z-index:2;display:flex;gap:5px}
-.am-station{width:clamp(18px,2.6vw,28px);height:clamp(18px,2.6vw,28px);border-radius:50%;border:2px solid #fff;background:#ffd54a;color:#3a2a00;font-weight:900;font-size:clamp(10px,1.6vw,15px);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 0 8px rgba(255,213,74,.9)}
-.am-station.is-done{background:#2fbf71;color:#fff;box-shadow:none}
-.am-tokens{position:relative;z-index:0;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;pointer-events:none}
-.am-token{display:inline-flex;border-radius:50%;border:2px solid #fff;line-height:0;background:#fff}
-.am-token.is-me{border-color:#ffd54a}.am-token.is-ghost{opacity:.45}
+/* Among Us free-move map */
+.am-view{position:relative;width:100%;height:clamp(320px,58vh,560px);overflow:hidden;border-radius:18px;background:#050b1c;touch-action:none;user-select:none}
+.am-view.is-host{height:auto}
+.am-world{position:absolute;left:0;top:0;background:#050b1c url(/among-map.jpg) 0 0/100% 100% no-repeat;will-change:transform}
+.am-token{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;transition:left .11s linear,top .11s linear;pointer-events:none;z-index:3}
+.am-token>:first-child{border-radius:50%;border:2px solid #fff;background:#fff;line-height:0;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.am-token i{font-style:normal;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 3px #000;margin-top:2px;white-space:nowrap}
+.am-token.is-me{z-index:4}.am-token.is-me>:first-child{border-color:#ffd54a;box-shadow:0 0 0 2px rgba(255,213,74,.5),0 2px 8px rgba(0,0,0,.5)}
+.am-token.is-ghost{opacity:.45}
+.am-mark{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:#ffd54a;color:#3a2a00;font-weight:900;font-size:14px;display:grid;place-items:center;z-index:2;box-shadow:0 0 10px rgba(255,213,74,.9);pointer-events:none}
+.am-mark.is-done{background:#2fbf71;color:#fff;box-shadow:none}
+.am-mark.is-near{animation:qg-pop .6s ease infinite alternate}
+.am-joy{position:absolute;left:14px;bottom:14px;width:112px;height:112px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.4);display:none;place-items:center;z-index:6;touch-action:none}
+.am-joy span{width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+@media(pointer:coarse){.am-joy{display:grid}}
+.am-use{position:absolute;right:14px;bottom:20px;z-index:6;padding:14px 18px;border-radius:16px;border:0;font-weight:900;font-size:15px;background:#ffd54a;color:#3a2a00;box-shadow:0 4px 14px rgba(0,0,0,.4);max-width:55%;cursor:pointer}
+.am-use:disabled{background:rgba(20,30,60,.7);color:#cfd8ff;box-shadow:none}
 .am-task{display:grid;gap:10px}
 .am-tasklist{display:grid;gap:6px}
 .am-tasklist h3{margin:0;font-size:14px}
@@ -298,4 +302,3 @@ button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}
 .am-tasklist button small{margin-left:auto;opacity:.7}.am-tasklist button.is-done{opacity:.55;text-decoration:line-through}
 .am-pick{display:flex;flex-wrap:wrap;gap:6px}
 .am-pick .qg-person{width:auto;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(31,79,216,.3)}
-@media(max-width:640px){.am-map{min-width:720px;max-width:none;margin:0}}

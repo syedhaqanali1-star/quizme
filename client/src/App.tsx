@@ -29,7 +29,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { ClassroomHost, ClassroomPlayer } from "./games/Classroom";
 import { GoldHost, GoldPlayer } from "./games/GoldQuest";
 import { RaceHost, RacePlayer } from "./games/Race";
-import { AmongHost, AmongPlayer } from "./games/AmongUs";
+import { AmongHost, AmongPlayer, setAmongPositions, teleportAmong } from "./games/AmongUs";
 import { LosHost, LosPlayer, LosResults } from "./games/LastStanding";
 type Page=RoutePage;const uid=()=>Math.random().toString(36).slice(2,10);const blankCard=():Card=>({id:uid(),term:'',definition:'',example:''});
 const seed:StudySet[]=[{id:'sample-spanish',title:'Spanish Vocabulary',description:'Everyday Spanish words',updatedAt:Date.now(),color:'teal',cards:[{id:'s1',term:'abrir',definition:'to open',example:'Abre la puerta.'},{id:'s2',term:'cerrar',definition:'to close',example:'Cierra el libro.'},{id:'s3',term:'correr',definition:'to run',example:'Me gusta correr.'},{id:'s4',term:'comer',definition:'to eat',example:'Vamos a comer.'}]},{id:'sample-bio',title:'Biology — Cell Structure',description:'Core cell biology concepts',updatedAt:Date.now()-3600000,color:'green',cards:[{id:'b1',term:'Nucleus',definition:'The organelle that stores DNA and controls many cell activities.'},{id:'b2',term:'Mitochondrion',definition:'An organelle that produces most of the usable energy in a eukaryotic cell.'},{id:'b3',term:'Cell membrane',definition:'A selectively permeable boundary that regulates what enters and leaves a cell.'}]},{id:'sample-history',title:'World History',description:'Historical terms',updatedAt:Date.now()-7200000,color:'blue',cards:[{id:'h1',term:'Renaissance',definition:'A European cultural movement beginning in the 14th century, marked by renewed interest in classical learning.'},{id:'h2',term:'Primary source',definition:'Evidence created during the time period being studied.'}]}];
@@ -332,6 +332,8 @@ function connectGame(role: 'host' | 'player' = gameRole || 'player') {
     else if(m.type==='amongRole'){setAmongRole(m.role);setAmongIntel(m.role==='imposter'&&m.knownImposters?.length?{text:'Other imposters: '+m.knownImposters.join(', '),signal:'teammates',names:m.knownImposters}:null)}
     else if(m.type==='amongQuestion'){setAmongNotice('');setGameQuestion({...m.question,station:m.station,phase:'question',phaseEndsAt:m.phaseEndsAt,duration:m.questionDurationSeconds});setGameAnswer(null);setGameEndsAt(m.phaseEndsAt||null);setGameStatus('playing')}
     else if(m.type==='amongFeedback'){setGameAnswer(m);setGameData((d:any)=>d?{...d,myScore:m.power}:d)}
+    else if(m.type==='amongPos'){setAmongPositions(m.p||[])}
+    else if(m.type==='amongTeleport'){teleportAmong(m.x,m.y)}
     else if(m.type==='amongTasks'){setAmongTasks(m.tasks||[])}
     else if(m.type==='amongTaskClosed'){setGameQuestion(null);setGameAnswer(null)}
     else if(m.type==='amongSabotageOk'){setAmongNotice('Sabotage! The crew was set back.');setTimeout(()=>setAmongNotice(''),3000);setGameData((d:any)=>d?{...d,myScore:m.power}:d);}

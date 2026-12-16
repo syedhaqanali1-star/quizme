@@ -266,3 +266,14 @@ button.qg-answer:disabled{cursor:not-allowed;opacity:.72}
 .host-pin .host-link-label{margin-top:6px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .host-pin .host-join-link{display:block;width:100%;max-width:560px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--brand-soft);font-size:clamp(18px,3.2vw,26px)!important;font-weight:800;text-decoration:none!important;color:var(--brand);line-height:1.25}
 [data-theme="dark"] .host-pin .host-join-link{color:#7DB8F7}
+
+/* Among Us (continuous) */
+.qg-role-toast{align-self:center;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:800;background:#1f4fd8;color:#fff;animation:qg-pop .35s ease both}
+.qg-meters{display:grid;gap:8px}
+.qg-meter-imp i{background:#C63E43}
+.qg-feed{display:grid;gap:6px}
+.qg-feed p{margin:0;padding:8px 12px;border-radius:12px;font-size:13px;font-weight:700;background:rgba(31,79,216,.1)}
+.qg-feed p.is-bad{background:rgba(198,62,67,.14)}.qg-feed p.is-good{background:rgba(14,138,143,.16)}
+.qg-center-text{text-align:center}
+button.qg-person{width:100%;text-align:left;cursor:pointer;background:transparent;border:1px solid transparent}
+button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}

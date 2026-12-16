@@ -200,7 +200,14 @@ function learningMessagesFor(uid: string, spaceId: string) {
   return collection(db, "users", uid, "learningSpaces", spaceId, "messages");
 }
 
+
+// Dev-only (?qa) in-memory stand-in so the Learn screen can be tested offline. Never active in production builds.
+const qaMode = () => import.meta.env.DEV && Boolean((window as any).__qa);
+const qaSpaces: LearningSpace[] = [];
+const qaMessages: Record<string, LearningMessage[]> = {};
+
 export async function loadLearningSpaces(uid: string): Promise<LearningSpace[]> {
+  if (qaMode()) return [...qaSpaces];
   const snapshot = await getDocs(learningSpacesFor(uid));
   return snapshot.docs.map((item) => ({ ...(item.data() as DocumentData), id: item.id } as LearningSpace))
     .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -210,23 +217,27 @@ export async function createLearningSpace(uid: string, title: string, age: numbe
   const id = crypto.randomUUID();
   const now = Date.now();
   const space: LearningSpace = { id, title: title.trim().slice(0, 80), age, readAloud, createdAt: now, updatedAt: now };
+  if (qaMode()) { qaSpaces.unshift(space); return space; }
   await setDoc(doc(db, "users", uid, "learningSpaces", id), { ...space, serverUpdatedAt: serverTimestamp() });
   return space;
 }
 
 export async function saveLearningSpace(uid: string, space: LearningSpace): Promise<void> {
+  if (qaMode()) return;
   await setDoc(doc(db, "users", uid, "learningSpaces", space.id), {
     ...space, updatedAt: Date.now(), serverUpdatedAt: serverTimestamp()
   }, { merge: true });
 }
 
 export async function loadLearningMessages(uid: string, spaceId: string): Promise<LearningMessage[]> {
+  if (qaMode()) return [...(qaMessages[spaceId] || [])];
   const snapshot = await getDocs(learningMessagesFor(uid, spaceId));
   return snapshot.docs.map((item) => ({ ...(item.data() as DocumentData), id: item.id } as LearningMessage))
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
 export async function saveLearningMessage(uid: string, spaceId: string, message: LearningMessage): Promise<void> {
+  if (qaMode()) { (qaMessages[spaceId] ||= []).push(message); return; }
   await setDoc(doc(db, "users", uid, "learningSpaces", spaceId, "messages", message.id), {
     ...message, serverUpdatedAt: serverTimestamp()
   });
@@ -236,6 +247,7 @@ export async function saveLearningMessage(uid: string, spaceId: string, message:
 }
 
 export async function deleteLearningSpace(uid: string, spaceId: string): Promise<void> {
+  if (qaMode()) { const i = qaSpaces.findIndex((x) => x.id === spaceId); if (i >= 0) qaSpaces.splice(i, 1); return; }
   const messages = await getDocs(learningMessagesFor(uid, spaceId));
   for (let offset = 0; offset < messages.docs.length; offset += 450) {
     const batch = writeBatch(db);

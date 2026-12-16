@@ -87,6 +87,15 @@ export async function summarizeNotes(text: string) {
   });
 }
 
+export type TutorTurn = { role: "user" | "assistant"; content: string };
+export async function askTutor(payload: { message: string; history: TutorTurn[]; context?: { topic?: string; age?: number; mode?: "learn" | "assistant" }; cards?: { term: string; definition: string }[] }) {
+  if (import.meta.env.DEV && (window as any).__qa) {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return { answer: `Great question! Here's a quick take on **${payload.message.slice(0, 40)}**.\n\n1. Start with the big idea.\n2. Try a small example.\n3. Check yourself with a question.\n\n- Use \`print("hi")\` to test things\n- Keep each step small\n\n\`\`\`python\nfor i in range(3):\n    print(i)\n\`\`\`\n\nWant a practice question next?` };
+  }
+  return api<{ answer: string }>("/ai/assistant", { method: "POST", body: JSON.stringify({ message: payload.message, history: payload.history.slice(-12), context: payload.context || {}, cards: payload.cards || [] }) });
+}
+
 export async function loadAiAdminConfig() {
   return api<AiAdminSnapshot>("/admin/ai-config");
 }

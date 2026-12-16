@@ -15,8 +15,8 @@ const DEFAULT_CONFIG = {
     gemini: { enabled: true, baseUrl: "https://generativelanguage.googleapis.com/v1beta" },
     nvidia: { enabled: true, baseUrl: "https://integrate.api.nvidia.com/v1" }
   },
-  dailyUserLimit: 40,
-  providerDailyLimits: { gemini: 100, nvidia: 100 },
+  dailyUserLimit: 150,
+  providerDailyLimits: { gemini: 3000, nvidia: 3000 },
   maxConcurrent: 4,
   maxQueue: 100,
   cacheTtlSeconds: 86400
@@ -110,7 +110,11 @@ export class AiGateway {
       const payload = await request.json();
       return payload.pathname === "/api/admin/ai-config" ? await this.admin(payload) : await this.run(payload);
     } catch (error) {
-      return response({ error: error.message || "AI request failed." }, error.status || 500);
+      console.error("AI gateway error:", error?.message);
+      const raw = String(error?.message || "");
+      const internal = error?.provider || /gemini|nvidia|api key|provider|model|could not be read|empty reply/i.test(raw);
+      const status = error?.status && error.status < 600 ? error.status : 500;
+      return response({ error: internal ? (status === 429 ? "Quizme AI is getting a lot of requests. Please try again in a minute." : "Quizme AI is having trouble right now. Please try again in a moment.") : raw || "AI request failed." }, internal && status !== 429 ? 503 : status);
     }
   }
   async admin(payload) {
@@ -202,7 +206,9 @@ export class AiGateway {
         await this.record(provider, result.status);
         if (result.ok) {
           const data = await result.json();
-          return provider === "gemini" ? (data.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("") : (data.choices?.[0]?.message?.content || "");
+          const text = provider === "gemini" ? (data.candidates?.[0]?.content?.parts || []).filter(x => !x.thought).map(x => x.text || "").join("") : (data.choices?.[0]?.message?.content || "");
+          if (!String(text).trim()) throw Object.assign(new Error(provider + " returned an empty reply."), { status: 502, provider });
+          return text;
         }
         const detail = (await result.text()).slice(0, 180);
         last = Object.assign(new Error(provider + " request failed (" + result.status + "). " + detail), { status: result.status, provider });
@@ -221,7 +227,7 @@ export class AiGateway {
     if (pathname === "/api/ai/image") return body.mimeType === "application/pdf" ? "pdfUnderstanding" : body.mimeType === "text/plain" ? "notesSummarization" : "imageToStudyMaterial";
     if (pathname === "/api/ai/summarize") return "notesSummarization";
     if (pathname === "/api/ai/quiz") return "quizGeneration";
-    const q = String(body.question || "").toLowerCase();
+    const q = String(body.message ?? body.question ?? "").slice(0, 4000).toLowerCase();
     if (/\b(integral|derivative|induction proof|proof by|eigenvalue|differential equation|complex math)\b/.test(q)) return "complexMathReasoning";
     if (/\b(advanced problem|multi[- ]step problem|solve this challenge|hardest part)\b/.test(q)) return "advancedProblemSolving";
     if (/\b(explain in depth|deep explanation|difficult concept|advanced explanation|explain thoroughly)\b/.test(q)) return "difficultExplanations";
@@ -255,9 +261,26 @@ export class AiGateway {
       prompt = "Create 5-15 multiple choice questions from this material. Return JSON {\"questions\":[{\"question\":\"...\",\"choices\":[\"...\",\"...\",\"...\",\"...\"],\"answerIndex\":0,\"explanation\":\"...\"}]}. Exactly four choices per question.\n" + text.slice(0, 25000);
     } else {
       jsonMode = false;
-      const question = String(body.question || "").trim().slice(0, 1500);
-      if (!question) throw Object.assign(new Error("Type a question first."), { status: 400 });
-      prompt = "You are Quizme, a friendly study tutor. Explain clearly, stay grounded in supplied material, and acknowledge uncertainty.\nSTUDY MATERIAL:\n" + cards + "\n\nStudent asks: " + question;
+      const latest = String(body.message ?? body.question ?? "").trim().slice(0, body.message !== undefined ? 4000 : 6000);
+      if (!latest) throw Object.assign(new Error("Type a question first."), { status: 400 });
+      const history = (Array.isArray(body.history) ? body.history : []).slice(-12)
+        .map(m => ({ role: m?.role === "user" ? "Student" : "Tutor", content: String(m?.content || "").trim().slice(0, 2000) }))
+        .filter(m => m.content);
+      const ctx = body.context && typeof body.context === "object" ? body.context : {};
+      const topic = String(ctx.topic || "").trim().slice(0, 120);
+      const age = Number(ctx.age);
+      const rules = [
+        "You are Quizme, a friendly, accurate study tutor.",
+        "Answer the student's latest message directly. Keep it clear and focused (about 150 words unless they ask for more).",
+        "Format with Markdown: short paragraphs, bullet or numbered lists, **bold** for key terms, and fenced code blocks for code.",
+        "If you are unsure, say so instead of guessing. Never mention which AI model or company powers you.",
+        topic ? "The learning topic is: " + topic + "." : "",
+        Number.isInteger(age) && age >= 3 && age <= 120 ? "The learner is " + age + " years old, so match your vocabulary and examples to that age." : "",
+        ctx.mode === "learn" ? "Teach step by step and end with one small practice question or next step." : ""
+      ].filter(Boolean).join(" ");
+      prompt = rules + (cards ? "\n\nSTUDY MATERIAL (stay grounded in this when relevant):\n" + cards : "")
+        + (history.length ? "\n\nCONVERSATION SO FAR:\n" + history.map(m => m.role + ": " + m.content).join("\n\n") : "")
+        + "\n\nStudent: " + latest + "\n\nTutor:";
     }
     await this.reserveUsage(payload.uid, config);
     let answer;
@@ -303,6 +326,8 @@ export class AiGateway {
     if (!["flashcardGeneration", "imageToStudyMaterial", "pdfUnderstanding", "notesSummarization", "quizGeneration", "generalStudyAssistant", "difficultExplanations", "complexMathReasoning", "advancedProblemSolving"].includes(feature)) return response({ error: "Not found." }, 404);
     const config = configWith(await this.state.storage.get("config"));
     const body = payload.body || {};
+    const isChat = ["generalStudyAssistant", "difficultExplanations", "complexMathReasoning", "advancedProblemSolving"].includes(feature);
+    if (isChat) return response(await this.enqueue(() => this.perform(payload, feature, config), config));
     const key = "cache:" + await hash(JSON.stringify({ uid: payload.uid, feature, body }));
     if (config.cacheTtlSeconds > 0) {
       const cached = await this.state.storage.get(key);

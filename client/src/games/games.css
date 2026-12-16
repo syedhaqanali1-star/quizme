@@ -567,3 +567,4 @@ html[data-theme="dark"] .mr-front small{color:#93a7d3}
 html[data-theme="dark"] .mr-card.is-def .mr-front{background:#22304f}
 html[data-theme="dark"] .mr-card.is-miss .mr-front{background:#4a1d24;color:#ffd5da}
 html[data-theme="dark"] .mr-card.is-done .mr-front{background:color-mix(in srgb,var(--c,#22c55e) 28%,#1b2640)}
+.tw-arena.is-compact .tw-pop{display:none}

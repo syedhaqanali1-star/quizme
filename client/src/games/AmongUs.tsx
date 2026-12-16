@@ -7,31 +7,26 @@ type CommonProps = {
   send: (type: string, extra?: any) => void;
 };
 
-/* ---- ship layout (percent of the map box) ---- */
-const ROOMS: Record<string, { name: string; x: number; y: number; w: number; h: number; adj: string[] }> = {
-  engine: { name: "Engine Room", x: 13, y: 18, w: 22, h: 26, adj: ["bridge", "lab"] },
-  bridge: { name: "Bridge", x: 50, y: 14, w: 24, h: 20, adj: ["engine", "greenhouse", "hub"] },
-  greenhouse: { name: "Greenhouse", x: 87, y: 18, w: 22, h: 26, adj: ["bridge", "comms"] },
-  lab: { name: "Lab", x: 14, y: 50, w: 22, h: 20, adj: ["engine", "hub", "generator"] },
-  hub: { name: "Meeting Hub", x: 50, y: 50, w: 26, h: 30, adj: ["bridge", "lab", "comms", "cargo", "infirmary"] },
-  comms: { name: "Comms", x: 86, y: 50, w: 22, h: 20, adj: ["greenhouse", "hub", "airlock"] },
-  generator: { name: "Generator", x: 12, y: 84, w: 22, h: 22, adj: ["lab", "cargo"] },
-  cargo: { name: "Cargo Bay", x: 36, y: 85, w: 20, h: 20, adj: ["generator", "hub", "infirmary"] },
-  infirmary: { name: "Infirmary", x: 64, y: 85, w: 20, h: 20, adj: ["cargo", "hub", "airlock"] },
-  airlock: { name: "Airlock", x: 87, y: 84, w: 22, h: 22, adj: ["infirmary", "comms"] },
+/* ---- station map (percent of the map image; x/y is where tokens and task marks sit) ---- */
+const ROOMS: Record<string, { name: string; x: number; y: number; w: number; h: number }> = {
+  quiz: { name: "Quiz Engine", x: 22.1, y: 28, w: 14, h: 16 },
+  hall: { name: "Main Hall", x: 52.2, y: 26, w: 18, h: 20 },
+  rewards: { name: "Rewards", x: 74.2, y: 26, w: 11, h: 16 },
+  players: { name: "Players Room", x: 9.6, y: 53, w: 12, h: 16 },
+  security: { name: "Security", x: 34.9, y: 47, w: 14, h: 14 },
+  admin: { name: "Admin", x: 65.6, y: 56, w: 13, h: 16 },
+  nav: { name: "Navigation", x: 89.5, y: 54, w: 13, h: 16 },
+  tasks: { name: "Tasks", x: 40.1, y: 66, w: 14, h: 14 },
+  storage: { name: "Storage", x: 22.1, y: 80, w: 14, h: 14 },
+  comms: { name: "Communications", x: 52, y: 89, w: 18, h: 12 },
+  launch: { name: "Launch Bay", x: 75.1, y: 81, w: 14, h: 16 },
 };
-const SHAPES: Record<string, string> = {
-  hub: "polygon(28% 0,72% 0,100% 28%,100% 72%,72% 100%,28% 100%,0 72%,0 28%)",
-  engine: "polygon(0 14%,14% 0,100% 0,100% 100%,0 100%)", bridge: "polygon(8% 0,92% 0,100% 30%,100% 100%,0 100%,0 30%)",
-  greenhouse: "polygon(0 0,86% 0,100% 14%,100% 100%,0 100%)", lab: "polygon(0 0,100% 0,100% 100%,14% 100%,0 80%)",
-  comms: "polygon(0 0,100% 0,100% 80%,86% 100%,0 100%)", generator: "polygon(0 0,100% 0,100% 100%,0 100%,0 0)",
-  cargo: "polygon(10% 0,100% 0,100% 100%,0 100%,0 14%)", infirmary: "polygon(0 0,90% 0,100% 14%,100% 100%,0 100%)",
-  airlock: "polygon(0 0,100% 0,100% 100%,14% 100%,0 86%)",
-};
+const START_ROOM = "hall";
 const TASK_NAMES: Record<string, [string, string]> = {
-  engine: ["Align thrusters", "Check fuel lines"], bridge: ["Chart the course", "Calibrate sensors"], greenhouse: ["Water the plants", "Sort the seeds"],
-  lab: ["Run a sample", "Clean the beakers"], hub: ["Wipe the console", "Sync the logs"], comms: ["Tune the antenna", "Decode a message"],
-  generator: ["Reroute power", "Reset the breaker"], cargo: ["Stack the crates", "Scan the manifest"], infirmary: ["Restock supplies", "Run a scan"], airlock: ["Seal the hatch", "Test the pressure"],
+  quiz: ["Load the questions", "Check the answer key"], hall: ["Sync the scoreboard", "Wipe the console"], rewards: ["Polish the trophy", "Count the stars"],
+  players: ["Check the seats", "Reset the headsets"], security: ["Review the cameras", "Lock the door log"], admin: ["Swipe the card", "Update the roster"],
+  nav: ["Chart the course", "Calibrate the globe"], tasks: ["Sort the task cards", "File the worksheets"], storage: ["Stack the crates", "Scan the manifest"],
+  comms: ["Tune the antenna", "Decode a message"], launch: ["Fuel the rocket", "Seal the hatch"],
 };
 const taskLabel = (id: string) => { const [room, n] = id.split(":"); return TASK_NAMES[room]?.[Number(n)] || id; };
 const roomOf = (id: string) => id.split(":")[0];
@@ -52,32 +47,32 @@ function Feed({ items }: { items: any[] }) {
 }
 
 function ShipMap({ players, myId, myRoom, tasks, showAll, onRoom, onStation }: { players: any[]; myId?: string; myRoom?: string; tasks?: any[]; showAll?: boolean; onRoom?: (id: string) => void; onStation?: (id: string) => void }) {
-  const lines: any[] = [];
-  Object.entries(ROOMS).forEach(([id, room]) => room.adj.forEach((other) => { if (id < other) lines.push([room, ROOMS[other], id + other]); }));
+  const wrap = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const box = wrap.current, el = box?.querySelector<HTMLElement>(".am-room.is-here");
+    if (box && el) box.scrollTo({ left: Math.max(0, el.offsetLeft - box.clientWidth / 2), behavior: "smooth" });
+  }, [myRoom]);
   return (
-    <div className="am-map">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {lines.map(([a, b, key]) => <line key={key} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />)}
-      </svg>
-      {Object.entries(ROOMS).map(([id, room]) => {
-        const here = players.filter((player) => (player.roomId || "hub") === id && (showAll || player.id === myId || id === myRoom));
-        const stations = (tasks || []).filter((task) => roomOf(task.id) === id);
-        return (
-          <div key={id} className={`am-room ${myRoom === id ? "is-here" : ""}`} style={{ left: `${room.x - room.w / 2}%`, top: `${room.y - room.h / 2}%`, width: `${room.w}%`, height: `${room.h}%` }}>
-            <div className="am-shape" style={{ clipPath: SHAPES[id] }} />
-            <button type="button" className="am-room-hit" disabled={!onRoom} onClick={() => onRoom?.(id)} aria-label={`Go to ${room.name}`} />
-            <span className="am-room-name">{room.name}</span>
-            <div className="am-stations">
-              {stations.map((task) => (
-                <button key={task.id} type="button" className={`am-station ${task.done ? "is-done" : ""}`} disabled={task.done || !onStation} title={taskLabel(task.id)} onClick={() => onStation?.(task.id)}>{task.done ? <Check size={12} /> : "!"}</button>
-              ))}
+    <div className="am-wrap" ref={wrap}>
+      <div className="am-map">
+        {Object.entries(ROOMS).map(([id, room]) => {
+          const here = players.filter((player) => (player.roomId || START_ROOM) === id && (showAll || player.id === myId || id === myRoom));
+          const stations = (tasks || []).filter((task) => roomOf(task.id) === id);
+          return (
+            <div key={id} className={`am-room ${myRoom === id ? "is-here" : ""}`} style={{ left: `${room.x - room.w / 2}%`, top: `${room.y - room.h / 2}%`, width: `${room.w}%`, height: `${room.h}%` }}>
+              <button type="button" className="am-room-hit" disabled={!onRoom} onClick={() => onRoom?.(id)} aria-label={`Go to ${room.name}`} />
+              <div className="am-stations">
+                {stations.map((task) => (
+                  <button key={task.id} type="button" className={`am-station ${task.done ? "is-done" : ""}`} disabled={task.done || !onStation} title={taskLabel(task.id)} onClick={() => onStation?.(task.id)}>{task.done ? <Check size={12} /> : "!"}</button>
+                ))}
+              </div>
+              <div className="am-tokens">
+                {here.slice(0, 8).map((player) => <span key={player.id} className={`am-token ${player.id === myId ? "is-me" : ""} ${player.alive === false ? "is-ghost" : ""}`} title={player.nickname}><GameAvatar player={player} size={22} /></span>)}
+              </div>
             </div>
-            <div className="am-tokens">
-              {here.slice(0, 8).map((player) => <span key={player.id} className={`am-token ${player.id === myId ? "is-me" : ""} ${player.alive === false ? "is-ghost" : ""}`} title={player.nickname}><GameAvatar player={player} size={22} /></span>)}
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -142,7 +137,7 @@ export function AmongHost({ data, players, leaderboard, pin, send }: CommonProps
         {leaderboard.map((player: any) => (
           <article key={player.id} className={`qg-roster-card ${player.alive === false ? "is-ghost" : ""}`}>
             <GameAvatar player={player} size={38} />
-            <div><b>{player.nickname}</b><small>{player.alive === false ? "Ejected" : ROOMS[players.find((p) => p.id === player.id)?.roomId || "hub"]?.name}</small></div>
+            <div><b>{player.nickname}</b><small>{player.alive === false ? "Ejected" : ROOMS[players.find((p) => p.id === player.id)?.roomId || START_ROOM]?.name}</small></div>
             <strong>{fmt(player.score)}⚡</strong>
           </article>
         ))}
@@ -170,7 +165,7 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
   const isImposter = role === "imposter";
   const me = players.find((player) => player.id === playerId);
   const ghost = me?.alive === false;
-  const myRoom = me?.roomId || "hub";
+  const myRoom = me?.roomId || START_ROOM;
   const teammates: string[] = intel?.signal === "teammates" ? intel.names || [] : [];
   const [target, setTarget] = useState<string | null>(null);
   const [toast, setToast] = useState(true);

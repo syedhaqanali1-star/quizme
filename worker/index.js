@@ -240,9 +240,10 @@ export class PublishedSets {
 }
 
 const AMONG_ROOMS = {
-  engine: ["bridge", "lab"], bridge: ["engine", "greenhouse", "hub"], greenhouse: ["bridge", "comms"],
-  lab: ["engine", "hub", "generator"], hub: ["bridge", "lab", "comms", "cargo", "infirmary"], comms: ["greenhouse", "hub", "airlock"],
-  generator: ["lab", "cargo"], cargo: ["generator", "hub", "infirmary"], infirmary: ["cargo", "hub", "airlock"], airlock: ["infirmary", "comms"],
+  quiz: ["hall", "players", "security"], hall: ["quiz", "rewards", "admin", "comms", "tasks", "security"], rewards: ["hall", "nav", "admin"],
+  players: ["quiz", "storage", "security"], security: ["quiz", "players", "hall", "tasks"], admin: ["hall", "rewards", "nav", "launch"],
+  nav: ["rewards", "admin", "launch"], tasks: ["security", "hall", "comms"], storage: ["players", "comms"],
+  comms: ["hall", "tasks", "storage", "launch"], launch: ["nav", "admin", "comms"],
 };
 const AMONG_STATIONS = Object.keys(AMONG_ROOMS).flatMap((room) => [0, 1].map((n) => ({ id: `${room}:${n}`, room })));
 
@@ -328,7 +329,7 @@ export class LiveRoom {
       tasksGoal: room.gameMode === "among-us" ? room.taskGoal || 0 : null,
       totalQuestions: room.questions.length,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "among-us" ? { alive: player.alive !== false, hasAnswered: Boolean(player.activeTask), roomId: player.roomId || "hub", hasVoted: Boolean(room.votes?.has(player.id)) } : {}) }; }),
+      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "among-us" ? { alive: player.alive !== false, hasAnswered: Boolean(player.activeTask), roomId: player.roomId || "hall", hasVoted: Boolean(room.votes?.has(player.id)) } : {}) }; }),
       teams: room.gameMode === "race" ? raceTeams.map((team) => ({ id: team.id, name: team.name, color: team.color ?? 0, resets: team.resets || 0, memberIds: team.memberIds, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), memberProfiles: team.memberIds.map((id) => { const member = room.players.get(id); return member ? { id: member.id, nickname: member.nickname, photoURL: member.photoURL || null } : null; }).filter(Boolean), photoURL: room.players.get(team.memberIds[0])?.photoURL || null, score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null })) : [],
       leaderboard,
       ...(includeResults ? {
@@ -926,7 +927,7 @@ export class LiveRoom {
     for (const player of players) {
       player.role = imposterIds.has(player.id) ? "imposter" : "crewmate";
       player.alive = true; player.score = 0; player.correct = 0; player.incorrect = 0; player.answers = [];
-      player.roomId = "hub"; player.moveTimer = null; player.activeTask = null; player.taskLockUntil = 0;
+      player.roomId = "hall"; player.moveTimer = null; player.activeTask = null; player.taskLockUntil = 0;
       player.amongOrder = null; player.amongCursor = 0;
       player.sabotageReadyAt = 0;
       player.tasks = [...stationIds].sort(() => Math.random() - 0.5).slice(0, perPlayer);
@@ -1072,7 +1073,7 @@ export class LiveRoom {
     room.votes = new Map();
     room.lastEjection = null;
     for (const player of room.players.values()) {
-      clearTimeout(player.moveTimer); player.moveTimer = null; player.roomId = "hub";
+      clearTimeout(player.moveTimer); player.moveTimer = null; player.roomId = "hall";
       if (player.activeTask) { clearTimeout(player.activeTask.timer); player.activeTask = null; this.send(player.ws, "amongTaskClosed", {}); }
     }
     this.amongFeedAdd(room, `${caller.nickname} called an emergency meeting.`, "info");

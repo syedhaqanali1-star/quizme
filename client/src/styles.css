@@ -1252,3 +1252,19 @@ html[data-theme="light"] .suggestion-list button{color:#172B4D!important}
 
 /* Phone: podium columns are narrow, so let scores wrap instead of clipping. */
 @media(max-width:680px){.podium-reveal .podium-score{white-space:normal;text-align:center;font-size:clamp(12px,3.6vw,15px);line-height:1.25;overflow-wrap:anywhere}.podium-reveal .podium-winner .podium-score{font-size:clamp(13px,3.9vw,16px)}.podium-reveal .podium-card{min-width:0}.podium-reveal .podium-score small{display:block;margin-top:2px}}
+
+/* Sign-in page, light mode: the base styles were written for a dark page, so fix inputs and faint text. */
+.signin-page:not(.is-dark) .signin-email-label{color:var(--text)}
+.signin-page:not(.is-dark) .signin-email-input{background:var(--surface-elevated,#fff);color:var(--text);border:1px solid var(--line)}
+.signin-page:not(.is-dark) .signin-email-input::placeholder{color:var(--muted)}
+.signin-page:not(.is-dark) .signin-email-input:focus{border-color:var(--brand);outline:2px solid color-mix(in srgb,var(--brand) 25%,transparent)}
+.signin-page:not(.is-dark) .signin-mode-toggle,.signin-page:not(.is-dark) .signin-forgot-link{color:var(--brand)}
+.signin-page:not(.is-dark) .signin-join-top-button{border-color:var(--line);color:var(--text);background:var(--surface-elevated,#fff)}
+.signin-page:not(.is-dark) .signin-signup-button{border-color:var(--brand);background:var(--brand);color:#fff}
+.signin-page:not(.is-dark) .signin-signup-note,.signin-page:not(.is-dark) .signin-form-card>p,.signin-page:not(.is-dark) .signin-header-note,.signin-page:not(.is-dark) .signin-legal,.signin-page:not(.is-dark) .signin-footer{color:var(--body-text)}
+.signin-page:not(.is-dark) .signin-kicker{color:var(--body-text)}
+.signin-page:not(.is-dark) .signin-note p,.signin-page:not(.is-dark) .signin-note b{color:var(--body-text)}
+.signin-page:not(.is-dark) .signin-legal a,.signin-page:not(.is-dark) .signin-footer b{color:var(--brand)}
+.signin-page:not(.is-dark) .signin-email-submit{background:var(--brand);color:#fff;border-color:var(--brand)}
+@media(max-width:600px){.signin-orb{right:auto;left:14%;top:50px}}
+.signin-page:not(.is-dark) .signin-signup-note{color:var(--body-text)!important}

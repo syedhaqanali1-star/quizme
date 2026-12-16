@@ -316,6 +316,7 @@ export class LiveRoom {
       votesCast: room.gameMode === "among-us" ? room.votes?.size || 0 : 0,
       eligibleVoters: room.gameMode === "among-us" ? [...room.players.values()].filter((item) => item.alive !== false).length : 0,
       lastEjection: room.gameMode === "among-us" ? room.lastEjection || null : null,
+      alarmUntil: room.gameMode === "among-us" ? room.alarmUntil || 0 : 0,
       sabotageDone: room.gameMode === "among-us" ? room.sabotageDone || 0 : null,
       sabotageGoal: room.gameMode === "among-us" ? room.sabotageGoal || 0 : null,
       amongFeed: room.gameMode === "among-us" ? (room.amongFeed || []).slice(-6) : [],
@@ -325,7 +326,7 @@ export class LiveRoom {
       tasksGoal: room.gameMode === "among-us" ? room.taskGoal || 0 : null,
       totalQuestions: room.questions.length,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "among-us" ? { alive: player.alive !== false, hasAnswered: Boolean(player.activeTask), x: Math.round(player.x || 0), y: Math.round(player.y || 0), hasVoted: Boolean(room.votes?.has(player.id)) } : {}) }; }),
+      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "among-us" ? { alive: player.alive !== false, hasAnswered: Boolean(player.activeTask), x: Math.round(player.x || 0), y: Math.round(player.y || 0), color: player.color ?? 0, hasVoted: Boolean(room.votes?.has(player.id)) } : {}) }; }),
       teams: room.gameMode === "race" ? raceTeams.map((team) => ({ id: team.id, name: team.name, color: team.color ?? 0, resets: team.resets || 0, memberIds: team.memberIds, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), memberProfiles: team.memberIds.map((id) => { const member = room.players.get(id); return member ? { id: member.id, nickname: member.nickname, photoURL: member.photoURL || null } : null; }).filter(Boolean), photoURL: room.players.get(team.memberIds[0])?.photoURL || null, score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null })) : [],
       leaderboard,
       ...(includeResults ? {
@@ -1070,6 +1071,7 @@ export class LiveRoom {
     imposter.sabotageReadyAt = now + 8000;
     room.taskDone = Math.max(0, (room.taskDone || 0) - 2);
     room.sabotageDone = (room.sabotageDone || 0) + 1;
+    room.alarmUntil = Date.now() + 4500;
     this.amongFeedAdd(room, "Sabotage! The crew's tasks were set back.", "bad");
     this.send(ws, "amongSabotageOk", { power: imposter.score, readyAt: imposter.sabotageReadyAt });
     if (this.amongCheckWin(room)) return;
@@ -1456,6 +1458,7 @@ export class LiveRoom {
       } else {
         if (room.gameMode === "among-us") {
           const list = [...room.players.values()];
+          { const me = room.players.get(id); if (me && me.color == null) { const used = new Set(list.map((item) => item.color).filter((c) => c != null)); let c = 0; while (used.has(c) && c < 11) c++; me.color = c; } }
           list.forEach((item, i) => { if (item.x == null) { const [x, y] = this.amongSpawnPoint(i, Math.max(list.length, 6)); item.x = x; item.y = y; item.posAt = Date.now(); } });
           this.send(ws, "amongTeleport", { x: room.players.get(id).x, y: room.players.get(id).y });
         }
@@ -1572,6 +1575,7 @@ export class LiveRoom {
       if (message.type === "answer") { this.answerAmongQuestion(room, player, Number(message.choice), ws); return; }
       if (message.type === "investigate") { this.investigateAmongPlayer(room, player, message.targetId, ws); return; }
       if (message.type === "sabotage") { this.sabotageAmong(room, player, ws); return; }
+      if (message.type === "pickColor") { const c = Number(message.color); if (room.status === "lobby" && Number.isInteger(c) && c >= 0 && c < 12 && ![...room.players.values()].some((item) => item.id !== player.id && item.color === c)) { player.color = c; this.broadcast(room, "lobby"); this.amongBroadcastPos(room, true); } return; }
       if (message.type === "pos") { this.amongPosition(room, player, message.x, message.y); return; }
       if (message.type === "startTask") { this.amongStartTask(room, player, String(message.station || ""), ws); return; }
       if (message.type === "callMeeting") { this.callAmongMeeting(room, player, ws); return; }

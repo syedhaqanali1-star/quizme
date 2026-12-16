@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Eye, ListChecks, Pause, Play, Search, Siren, Skull, Vote, X, Zap, Check } from "lucide-react";
+import { Eye, ListChecks, Pause, Play, Search, Siren, Skull, Vote, X, Zap, Check, Map as MapIcon, Volume2, VolumeX, Copy } from "lucide-react";
+import { Astro, ASTRO_COLORS, ASTRO_NAMES } from "./Astro";
+import { sfx, sfxMuted, setSfxMuted } from "./sfx";
 import { AnswerGrid, GameAvatar, Pill, fmt, useNow } from "./shared";
 import mapData from "./amongMap.json";
 
@@ -24,6 +26,13 @@ function inPoly(x: number, y: number, poly: number[][]) {
 }
 function walkable(x: number, y: number) {
   return (mapData.rects as number[][]).some(([x1, y1, x2, y2]) => x >= x1 && x <= x2 && y >= y1 && y <= y2) || (mapData.polys as number[][][]).some((poly) => inPoly(x, y, poly));
+}
+const MEETING_SPOT = [880, 215];
+const ROOM_CENTERS: Record<string, [number, number]> = { quiz: [370, 215], hall: [873, 200], rewards: [1240, 200], players: [160, 440], security: [583, 380], admin: [1097, 470], nav: [1497, 450], tasks: [671, 570], storage: [370, 700], comms: [869, 780], launch: [1256, 700] };
+function roomAt(x: number, y: number) {
+  let best = "", d = 260;
+  for (const [id, [rx, ry]] of Object.entries(ROOM_CENTERS)) { const dist = Math.hypot(rx - x, ry - y); if (dist < d) { d = dist; best = id; } }
+  return best;
 }
 const R = 10;
 function canStandLobby(x: number, y: number) {
@@ -68,7 +77,17 @@ function Feed({ items }: { items: any[] }) {
   return <div className="qg-feed" aria-live="polite">{[...items].reverse().slice(0, 2).map((item) => <p key={item.id} className={`is-${item.tone}`}>{item.text}</p>)}</div>;
 }
 
-function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code }: { players: any[]; myId?: string; tasks?: any[]; blocked?: boolean; send: (type: string, extra?: any) => void; hostView?: boolean; lobby?: boolean; code?: string }) {
+function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code, score = 0, meetingsLeft = 0, alarm, onMeeting }: { players: any[]; myId?: string; tasks?: any[]; blocked?: boolean; send: (type: string, extra?: any) => void; hostView?: boolean; lobby?: boolean; code?: string; score?: number; meetingsLeft?: number; alarm?: boolean; onMeeting?: () => void }) {
+  const [showMap, setShowMap] = useState(false);
+  const [roomToast, setRoomToast] = useState("");
+  const lastRoom = useRef("");
+  const motion = useRef(new Map<string, { x: number; y: number; t: number; dir: 1 | -1 }>());
+  const track = (id: string, x: number, y: number) => {
+    const now = performance.now(), prev = motion.current.get(id);
+    if (!prev) { motion.current.set(id, { x, y, t: 0, dir: 1 }); return { walking: false, dir: 1 as 1 | -1 }; }
+    if (Math.abs(x - prev.x) + Math.abs(y - prev.y) > 0.4) { if (Math.abs(x - prev.x) > 0.3) prev.dir = x > prev.x ? 1 : -1; prev.t = now; prev.x = x; prev.y = y; }
+    return { walking: now - prev.t < 320, dir: prev.dir };
+  };
   const focusHost = Boolean(hostView && lobby);
   const stand = lobby ? canStandLobby : canStand;
   useStore();
@@ -137,12 +156,20 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code }
   const myTasks = (tasks || []);
   const near = hostView ? null : myTasks.map((task) => ({ task, s: STATIONS.find((s) => s.id === task.id)! })).filter((item) => item.s && !item.task.done && Math.hypot(item.s.x - mx, item.s.y - my) < 80).sort((a, b) => Math.hypot(a.s.x - mx, a.s.y - my) - Math.hypot(b.s.x - mx, b.s.y - my))[0] || null;
   const nearId = near?.task.id;
-  const use = useCallback(() => { if (!nearId) return; const [x, y] = posRef.current; send("pos", { x: Math.round(x), y: Math.round(y) }); send("startTask", { station: nearId }); }, [nearId, send]);
+  const nearMeeting = !hostView && !lobby && !nearId && Math.hypot(MEETING_SPOT[0] - mx, MEETING_SPOT[1] - my) < 95;
+  const use = useCallback(() => { if (!nearId) { if (nearMeeting) onMeeting?.(); return; } const [x, y] = posRef.current; send("pos", { x: Math.round(x), y: Math.round(y) }); send("startTask", { station: nearId }); sfx.click(); }, [nearId, nearMeeting, onMeeting, send]);
   useEffect(() => {
     if (hostView) return;
     const onKey = (event: KeyboardEvent) => { const t = event.target as HTMLElement | null; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return; if (["e", " ", "enter"].includes(event.key.toLowerCase())) use(); };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, [use, hostView]);
+
+  const currentRoom = roomAt(mx, my);
+  useEffect(() => {
+    if (hostView || lobby || !currentRoom || currentRoom === lastRoom.current) return;
+    lastRoom.current = currentRoom; setRoomToast(ROOM_NAMES[currentRoom]);
+    const t = setTimeout(() => setRoomToast(""), 1800); return () => clearTimeout(t);
+  }, [currentRoom, hostView, lobby]);
 
   const joyDown = (event: React.PointerEvent<HTMLDivElement>) => {
     const pad = event.currentTarget; pad.setPointerCapture(event.pointerId);
@@ -160,18 +187,33 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code }
 
   const others = players.filter((p) => p.id !== myId).map((p) => { const pos = store.pos.get(p.id); return { p, x: pos ? pos[0] : p.x, y: pos ? pos[1] : p.y }; }).filter((o) => o.x != null && (hostView || lobby || Math.hypot(o.x - mx, o.y - my) <= VISION));
   const me = players.find((p) => p.id === myId);
+  const meMotion = !hostView && me ? track("__me", mx, my) : null;
+  const sx = mx * scale + tx, sy = my * scale + ty, vr = VISION * scale;
   return (
-    <div className={`am-view ${hostView && !lobby ? "is-host" : ""} ${lobby ? "is-lobby" : ""}`} ref={viewRef} style={hostView && !lobby ? { height: size.w * (MAP_H / MAP_W) } : undefined}>
+    <div className={`am-view ${hostView && !lobby ? "is-host" : ""} ${lobby ? "is-lobby" : ""} ${alarm ? "is-alarm" : ""}`} ref={viewRef} style={hostView && !lobby ? { height: size.w * (MAP_H / MAP_W) } : undefined}>
       <div className="am-world" style={{ width: worldW, height: worldH, transform: `translate(${tx}px, ${ty}px)` }}>
         {lobby && code && <div className="am-board" style={{ left: 880 * scale, top: 98 * scale }}><span>GAME CODE</span><b>{code}</b></div>}
+        {!hostView && !lobby && <span className={`am-mark is-meet ${nearMeeting ? "is-near" : ""}`} style={{ left: MEETING_SPOT[0] * scale, top: MEETING_SPOT[1] * scale }} title="Emergency meeting"><Siren size={14} /></span>}
         {!hostView && myTasks.map((task) => { const s = STATIONS.find((item) => item.id === task.id); return s ? <span key={task.id} className={`am-mark ${task.done ? "is-done" : ""} ${task.id === nearId ? "is-near" : ""}`} style={{ left: s.x * scale, top: s.y * scale }} title={taskLabel(task.id)}>{task.done ? <Check size={14} /> : "!"}</span> : null; })}
-        {others.map(({ p, x, y }) => <span key={p.id} className={`am-token ${p.alive === false ? "is-ghost" : ""}`} style={{ left: x * scale, top: y * scale }}><GameAvatar player={p} size={30} /><i>{p.nickname}</i></span>)}
-        {!hostView && me && <span className={`am-token is-me ${me.alive === false ? "is-ghost" : ""}`} style={{ left: mx * scale, top: my * scale, transition: "none" }}><GameAvatar player={me} size={32} /><i>You</i></span>}
+        {others.map(({ p, x, y }) => { const m = track(p.id, x, y); return <span key={p.id} className={`am-token ${p.alive === false ? "is-ghost" : ""}`} style={{ left: x * scale, top: y * scale }}><Astro color={p.color} letter={p.nickname} size={hostView && !lobby ? 30 : 36} walking={m.walking} facing={m.dir} ghost={p.alive === false} /><i>{p.nickname}</i></span>; })}
+        {!hostView && me && meMotion && <span className={`am-token is-me ${me.alive === false ? "is-ghost" : ""}`} style={{ left: mx * scale, top: my * scale, transition: "none" }}><Astro color={me.color} letter={me.nickname} size={38} walking={meMotion.walking} facing={meMotion.dir} ghost={me.alive === false} /><i>You</i></span>}
       </div>
+      {!hostView && !lobby && <div className="am-dark" style={{ background: `radial-gradient(circle at ${sx}px ${sy}px, rgba(0,4,14,0) ${vr * 0.55}px, rgba(0,4,14,.8) ${vr}px)` }} />}
+      {roomToast && <div className="am-room-toast" key={roomToast}>{roomToast}</div>}
       {!hostView && (
         <>
           <div className="am-joy" onPointerDown={joyDown} aria-label="Move"><span ref={knob} /></div>
-          {!lobby && <button type="button" className="am-use" disabled={!nearId || blocked} onClick={use}>{nearId ? `Use · ${taskLabel(nearId)}` : "Walk to a !"}</button>}
+          {!lobby && <button type="button" className="am-mapbtn" onClick={() => setShowMap(true)} aria-label="Open map"><MapIcon size={18} /></button>}
+          {!lobby && <button type="button" className={`am-use ${nearMeeting ? "is-meet" : ""}`} disabled={blocked || (!nearId && !(nearMeeting && score >= 5 && meetingsLeft > 0))} onClick={use}>{nearId ? `Use · ${taskLabel(nearId)}` : nearMeeting ? `Emergency meeting · 5⚡ (${meetingsLeft} left)` : "Walk to a !"}</button>}
+          {showMap && (
+            <div className="am-bigmap" onClick={() => setShowMap(false)}>
+              <div className="am-bigmap-img">
+                {myTasks.map((task) => { const s = STATIONS.find((item) => item.id === task.id); return s ? <span key={task.id} className={`am-dot ${task.done ? "is-done" : ""}`} style={{ left: `${(s.x / MAP_W) * 100}%`, top: `${(s.y / MAP_H) * 100}%` }}>{task.done ? "✓" : "!"}</span> : null; })}
+                <span className="am-dot is-me" style={{ left: `${(mx / MAP_W) * 100}%`, top: `${(my / MAP_H) * 100}%` }}>●</span>
+              </div>
+              <small>Tap anywhere to close</small>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -270,6 +312,12 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
   const [target, setTarget] = useState<string | null>(null);
   const [toast, setToast] = useState(true);
   const [readyAt, setReadyAt] = useState(0);
+  const [muted, setMuted] = useState(sfxMuted());
+  const alarm = (data.alarmUntil || 0) > now;
+  useEffect(() => { if (answer?.correct === true) sfx.ding(); else if (answer?.correct === false) sfx.buzz(); }, [answer]);
+  useEffect(() => { if (phase === "talk") sfx.meeting(); }, [phase]);
+  useEffect(() => { if ((data.alarmUntil || 0) > Date.now()) sfx.alarm(); }, [data.alarmUntil]);
+  useEffect(() => { if (role) { sfx.start(); } }, [role]);
   useEffect(() => { if (role) { setToast(true); const t = setTimeout(() => setToast(false), 2000); return () => clearTimeout(t); } }, [role]);
 
   if (!role) return <section className="qg qg-player qg-center"><div className="qg-spinner" /><h1 className="qg-big">Joining the game…</h1></section>;
@@ -290,7 +338,9 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
         <div className={`qg-role-chip ${role}`}>{isImposter ? <Skull size={14} /> : <Eye size={14} />}{isImposter ? "Imposter" : "Crewmate"}{ghost && " · Ejected"}</div>
         <Pill tone="gold">⚡ {fmt(score)}</Pill>
         {(inMeeting ? secs : taskSecs) != null && <Pill>{inMeeting ? secs : taskSecs}s</Pill>}
+        <button type="button" className="am-mute" aria-label={muted ? "Turn sound on" : "Turn sound off"} onClick={() => { setSfxMuted(!muted); setMuted(!muted); }}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
       </header>
+      {alarm && <div className="am-alarm" role="alert"><Siren size={18} /> SABOTAGE! The crew's tasks were set back.</div>}
       {toast && <div className="qg-role-toast" role="status">You are {isImposter ? "an Imposter" : "a Crewmate"}{teammates.length ? ` · with ${teammates.join(", ")}` : ""}</div>}
       <div className="qg-meters">
         <Meter label="Crew tasks" icon={<ListChecks size={14} />} done={data.tasksDone || 0} goal={data.tasksGoal || 1} tone="crew" />
@@ -347,7 +397,7 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
 
       {!inMeeting && !answering && (
         <>
-          <WorldMap players={players} myId={playerId} tasks={tasks} blocked={paused || ghostFrozen} send={send} />
+          <WorldMap players={players} myId={playerId} tasks={tasks} blocked={paused || ghostFrozen} send={send} score={score} meetingsLeft={data.meetingsRemaining ?? 3} alarm={alarm} onMeeting={() => send("callMeeting")} />
           <p className="qg-hint qg-center-text">Move with the joystick, or WASD / arrow keys. Walk to a ! and press Use (or E).</p>
           <div className="am-tasklist">
             <h3>Your tasks {!isImposter ? "" : <small>(fake — blend in)</small>}</h3>
@@ -373,7 +423,6 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
           </div>
           <div className="qg-actions">
             <button type="button" className="btn secondary" disabled={!picked || score < 3 || paused} onClick={() => picked && send("investigate", { targetId: picked })}><Search size={15} /> Investigate · 3⚡</button>
-            <button type="button" className="btn secondary" disabled={score < 5 || (data.meetingsUsed || 0) >= 3 || paused} onClick={() => send("callMeeting")}><Siren size={15} /> Meeting · 5⚡ <small>({data.meetingsRemaining ?? 3} left)</small></button>
             {isImposter && <button type="button" className="btn danger" disabled={score < 3 || paused || readyIn > 0} onClick={() => { setReadyAt(Date.now() + 8000); send("sabotage"); }}><Zap size={15} /> {readyIn > 0 ? `Recharging ${readyIn}s` : "Sabotage · 3⚡"}</button>}
           </div>
         </div>
@@ -384,16 +433,51 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
 }
 
 /* ---------------------------------------------------------------- LOBBY --- */
-export function AmongLobbyHost({ players, pin, send }: { players: any[]; pin: string; send: (type: string, extra?: any) => void }) {
-  return <WorldMap players={players} send={send} hostView lobby code={pin} />;
+function ColorPicker({ players, myColor, onPick }: { players: any[]; myColor: number; onPick: (index: number) => void }) {
+  const taken = new Set(players.map((p) => p.color));
+  return (
+    <div className="am-colors" role="radiogroup" aria-label="Pick your color">
+      {ASTRO_COLORS.map((hex, i) => {
+        const mine = i === myColor, used = taken.has(i) && !mine;
+        return <button key={hex} type="button" role="radio" aria-checked={mine} aria-label={ASTRO_NAMES[i]} className={`am-color ${mine ? "is-mine" : ""}`} disabled={used} style={{ background: hex }} onClick={() => onPick(i)}>{mine && <Check size={16} />}</button>;
+      })}
+    </div>
+  );
+}
+
+export function AmongLobbyHost({ players, pin, send, onStart, notify }: { players: any[]; pin: string; send: (type: string, extra?: any) => void; onStart: () => void; notify: (text: string) => void }) {
+  const link = `${location.origin}/join?id=${encodeURIComponent(pin)}`;
+  const copy = async (text: string, label: string) => { try { await navigator.clipboard.writeText(text); notify(label); } catch { notify(text); } };
+  const ready = players.length >= 3;
+  return (
+    <div className="am-hostlobby">
+      <div className="am-hl-bar">
+        <div className="am-hl-code"><span>GAME CODE</span><strong>{pin}</strong></div>
+        <div className="am-hl-link"><span>Or open</span><a href={link}>{location.host}/join?id={pin}</a></div>
+        <div className="am-hl-actions">
+          <button type="button" className="btn secondary" onClick={() => copy(pin, "Game code copied")}><Copy size={16} /> Code</button>
+          <button type="button" className="btn secondary" onClick={() => copy(link, "Student join link copied")}><Copy size={16} /> Link</button>
+          <button type="button" className="btn primary am-hl-start" disabled={!ready} onClick={onStart}><Play size={18} /> {ready ? "Start game" : `Need ${3 - players.length} more`}</button>
+        </div>
+      </div>
+      <WorldMap players={players} send={send} hostView lobby code={pin} />
+      <div className="am-hl-roster">
+        <b>{players.length} in the Main Hall</b>
+        {players.map((p) => <span key={p.id} className="am-hl-chip"><Astro color={p.color} letter={p.nickname} size={22} /> {p.nickname}</span>)}
+        {!players.length && <em>Waiting for players to join…</em>}
+      </div>
+    </div>
+  );
 }
 
 export function AmongLobbyPlayer({ players, playerId, pin, nickname, send }: { players: any[]; playerId: string; pin: string; nickname: string; send: (type: string, extra?: any) => void }) {
+  const me = players.find((p) => p.id === playerId);
   return (
     <section className="qg qg-player am-lobby">
       <header className="qg-top"><Pill>Game code <b>{pin}</b></Pill><Pill tone="good">{players.length} in the Main Hall</Pill></header>
       <WorldMap players={players} myId={playerId} send={send} lobby code={pin} />
-      <div className="am-lobby-note"><b>You're in, {nickname}!</b><span>Walk around while you wait. The host will start the game soon. Need 3 players.</span></div>
+      <div className="am-lobby-note"><b>You're in, {nickname}!</b><span>Walk around and pick your color. The host starts the game when everyone is here (3 players needed).</span></div>
+      <ColorPicker players={players} myColor={me?.color ?? 0} onPick={(index) => send("pickColor", { color: index })} />
     </section>
   );
 }

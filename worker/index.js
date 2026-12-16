@@ -1,6 +1,15 @@
 import { gatewayRequest } from "./ai-gateway.js";
 export { AiGateway } from "./ai-gateway.js";
 import { towerMethods } from "./tower.js";
+import { kitMethods } from "./gamekit.js";
+import { bossMethods } from "./boss.js";
+import { tugMethods } from "./tug.js";
+import { escapeMethods } from "./escape.js";
+import { memoryMethods } from "./memory.js";
+
+// Newer game modes live in their own files. Each one adds methods named <prefix>Start,
+// <prefix>Decorate, <prefix>Message, <prefix>Host, <prefix>Resume and <prefix>Cleanup.
+const GAME_PREFIX = { "tower-defense": "td", "boss-battle": "bb", "tug-of-war": "tw", "escape-room": "er", "memory-rush": "mr" };
 
 const DEFAULT_ORIGINS = [
   "https://quizme.syedhaqanali.workers.dev",
@@ -284,7 +293,7 @@ export class LiveRoom {
   roomView(room, includeResults = false) {
     const view = this.baseRoomView(room, includeResults);
     if (room.gameMode === "last-standing") this.decorateLosView(room, view);
-    if (room.gameMode === "tower-defense") this.decorateTdView(room, view);
+    { const p = GAME_PREFIX[room.gameMode]; if (p && this[p + "Decorate"]) this[p + "Decorate"](room, view); }
     return view;
   }
 
@@ -600,6 +609,7 @@ export class LiveRoom {
   }
 
   resumePlayer(room, player, ws) {
+    { const p = GAME_PREFIX[room.gameMode]; if (p && this[p + "Resume"]) return this[p + "Resume"](room, player, ws); }
     if (room.gameMode === "last-standing") return this.sendLosState(room, player);
     if (room.gameMode === "among-us") return this.sendAmongState(room, player);
     if (room.gameMode === "race") {
@@ -1350,6 +1360,7 @@ export class LiveRoom {
     if (room.gameMode === "among-us" && !room.amongWinner) room.amongWinner = "ended";
     if (room.timerInterval) clearInterval(room.timerInterval);
     if (room.tdInterval) { clearInterval(room.tdInterval); room.tdInterval = null; }
+    { const p = GAME_PREFIX[room.gameMode]; if (p && this[p + "Cleanup"]) this[p + "Cleanup"](room); }
     if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
     if (room.gameMode === "among-us") this.amongClearTimers(room);
     room.timerInterval = null;
@@ -1388,7 +1399,7 @@ export class LiveRoom {
     if (message.type === "host") {
       if (!Array.isArray(message.questions) || !message.questions.length) return this.send(ws, "error", { message: "Add questions before hosting." });
       const gameMode = String(message.gameMode || "gold-quest");
-      if (!['gold-quest', 'classroom-quiz', 'race', 'among-us', 'last-standing', 'tower-defense'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
+      if (!['gold-quest', 'classroom-quiz', 'race', 'among-us', 'last-standing', ...Object.keys(GAME_PREFIX)].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
       const teamSize = Number(message.teamSize || 1);
       if (gameMode === "race" && ![1, 2, 3, 4].includes(teamSize)) return this.send(ws, "error", { message: "Choose solo or teams of 2, 3, or 4." });
       const questionDurationSeconds = Math.max(5, Math.min(60, Math.round(Number(message.questionDurationSeconds) || (gameMode === 'last-standing' ? 10 : 20))));
@@ -1456,6 +1467,7 @@ export class LiveRoom {
             this.send(ws, 'classQuestion', { question: q ? { prompt: q.prompt, choices: q.choices } : null, index: room.questionIndex, total: room.questions.length, startsAt: room.questionStarted, phaseEndsAt: room.phaseEndsAt, room: this.roomView(room) });
           } else this.send(ws, 'classPreview', { index: room.questionIndex, total: room.questions.length, phaseEndsAt: room.phaseEndsAt, room: this.roomView(room) });
         } else if (room.gameMode === "among-us") this.sendAmongState(room, room.players.get(id));
+        else if (GAME_PREFIX[room.gameMode] && this[GAME_PREFIX[room.gameMode] + "Resume"]) this[GAME_PREFIX[room.gameMode] + "Resume"](room, room.players.get(id), ws);
         else this.sendQuestion(room, room.players.get(id));
         this.broadcast(room, "scores");
       } else {
@@ -1520,9 +1532,11 @@ export class LiveRoom {
           this.startLosGame(room); return;
         }
         if (room.gameMode === 'among-us') { this.startAmongGame(room); return; }
-        if (room.gameMode === 'tower-defense') {
-          if (!room.players.size) return this.send(ws, "error", { message: "At least one player must join before the game starts." });
-          this.startTdGame(room); return;
+        if (GAME_PREFIX[room.gameMode]) {
+          const p = GAME_PREFIX[room.gameMode];
+          const needed = this[p + "MinPlayers"] ? this[p + "MinPlayers"](room) : 1;
+          if (room.players.size < needed) return this.send(ws, "error", { message: needed > 1 ? `At least ${needed} players must join before the game starts.` : "At least one player must join before the game starts." });
+          this[p + "Start"](room); return;
         }
         if (room.gameMode === 'treasure-hunt') {
           if (!room.players.size) return this.send(ws, "error", { message: "At least one player must join before the hunt starts." });
@@ -1590,11 +1604,12 @@ export class LiveRoom {
       if (message.type === "amongVote") { this.recordAmongVote(room, player, message.targetId || null, ws); return; }
     }
 
-    if (client.role === "player" && room.gameMode === "tower-defense") {
+    if (client.role === "player" && GAME_PREFIX[room.gameMode]) {
       const player = room.players.get(client.playerId);
-      if (player && message.type === "tdBuild") { this.tdBuild(room, player, String(message.kind || ""), message.slot == null ? null : Number(message.slot), ws); return; }
-      if (player && message.type === "tdUpgrade") { this.tdUpgrade(room, player, message.towerId, ws); return; }
-      if (player && message.type === "answer") { this.recordTdAnswer(room, player, Number(message.choice), ws); return; }
+      if (player && this[GAME_PREFIX[room.gameMode] + "Message"](room, player, message, ws)) return;
+    }
+    if (client.role === "host" && GAME_PREFIX[room.gameMode] && this[GAME_PREFIX[room.gameMode] + "Host"]) {
+      if (this[GAME_PREFIX[room.gameMode] + "Host"](room, message, ws)) return;
     }
 
     if (client.role === "player" && message.type === "openChest" && room.gameMode === "gold-quest") {
@@ -1760,4 +1775,4 @@ export class EmailOtpState {
   }
 }
 
-Object.assign(LiveRoom.prototype, towerMethods);
+Object.assign(LiveRoom.prototype, towerMethods, kitMethods, bossMethods, tugMethods, escapeMethods, memoryMethods);

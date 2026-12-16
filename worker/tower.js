@@ -62,6 +62,15 @@ function waveQueue(wave) {
 }
 
 export const towerMethods = {
+  tdStart(room) { this.startTdGame(room); },
+  tdDecorate(room, view) { this.decorateTdView(room, view); },
+  tdMessage(room, player, message, ws) {
+    if (message.type === "tdBuild") { this.tdBuild(room, player, String(message.kind || ""), message.slot == null ? null : Number(message.slot), ws); return true; }
+    if (message.type === "tdUpgrade") { this.tdUpgrade(room, player, message.towerId, ws); return true; }
+    if (message.type === "answer") { this.recordTdAnswer(room, player, Number(message.choice), ws); return true; }
+    return false;
+  },
+
   tdMapView() {
     return { w: TD_W, h: TD_H, path: PATH, slots: SLOTS, waves: WAVES, towers: Object.fromEntries(Object.entries(TOWERS).map(([key, t]) => [key, { name: t.name, cost: t.cost }])) };
   },

@@ -431,3 +431,38 @@ button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}
 .td-max{font-weight:800;color:#b7791f;font-size:12px}
 @media(max-width:900px){.td-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.td-kinds{gap:6px}.td-kind{padding:10px 4px}}
+
+/* ===== Boss Battle ===== */
+.bb-stage{position:relative;overflow:hidden;border-radius:18px;padding:18px 18px 16px;background:radial-gradient(ellipse at 50% 20%,#3a1230 0,transparent 60%),radial-gradient(ellipse at 50% 100%,#12213f 0,transparent 55%),#0c1224;border:1px solid #3a2a55;box-shadow:0 10px 30px #0a122655;display:grid;gap:12px;color:#eef2ff}
+.bb-stage.is-compact{padding:10px 12px;gap:8px;grid-template-columns:auto 1fr;align-items:center;border-radius:14px}
+.bb-stage.is-compact .bb-team{grid-column:1/-1}
+.bb-stage.is-empty{min-height:200px;place-items:center;color:#9db4e6}
+.bb-bosswrap{position:relative;display:grid;place-items:center;min-height:200px}
+.bb-stage.is-compact .bb-bosswrap{min-height:0}
+.bb-boss{filter:drop-shadow(0 0 28px #ff3b4e88);animation:bb-float 3s ease-in-out infinite,bb-hit .35s ease-out}
+.bb-stage.phase2 .bb-boss{filter:drop-shadow(0 0 34px #ff6a3d) saturate(1.2)}
+.bb-stage.phase3 .bb-boss{filter:drop-shadow(0 0 44px #ff1f3d) saturate(1.5) brightness(1.1);animation:bb-float 1.6s ease-in-out infinite,bb-hit .35s ease-out}
+.bb-boss .bot-shadow{display:none}
+@keyframes bb-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes bb-hit{0%{transform:translateX(0) scale(1)}25%{transform:translateX(-10px) scale(.96)}60%{transform:translateX(8px) scale(1.03)}100%{transform:translateX(0) scale(1)}}
+.bb-flash{position:absolute;inset:0;background:radial-gradient(circle,#ff2d4a66,#ff2d4a00 70%);pointer-events:none;animation:td-fade .7s ease-out forwards;z-index:3}
+.bb-pop{position:absolute;left:50%;top:30%;transform:translateX(var(--x));font-weight:900;font-size:26px;color:#ffe27a;text-shadow:0 2px 0 #7a2e00,0 0 12px #ff9a4d;animation:bb-pop 1.3s ease-out forwards;pointer-events:none;white-space:nowrap;text-align:center}
+.bb-pop small{display:block;font-size:11px;font-weight:700;color:#fff;text-shadow:none;opacity:.85}
+.bb-pop.is-crit{color:#ff9aa6;font-size:32px}
+@keyframes bb-pop{0%{opacity:0;transform:translate(var(--x),20px) scale(.6)}15%{opacity:1;transform:translate(var(--x),0) scale(1.15)}100%{opacity:0;transform:translate(var(--x),-90px) scale(1)}}
+.bb-hud{display:grid;gap:8px}
+.bb-name{display:flex;align-items:center;gap:8px;font-weight:900;letter-spacing:.08em;font-size:14px;color:#ff8f9c}
+.bb-name em{font-style:normal;font-weight:700;letter-spacing:0;color:#b8c2e6;font-size:12px;margin-left:auto}
+.bb-bar{position:relative;height:22px;border-radius:12px;background:#ffffff14;overflow:hidden;border:1px solid #ffffff18}
+.bb-bar i{position:absolute;inset:0 auto 0 0;display:block;border-radius:12px;transition:width .35s ease}
+.bb-bar.is-boss i{background:linear-gradient(90deg,#ff3d57,#ff8a4d)}
+.bb-bar.is-team i{background:linear-gradient(90deg,#22c55e,#4ade80)}
+.bb-bar.is-rage{height:10px;min-width:70px;display:inline-block;vertical-align:middle}
+.bb-bar.is-rage i{background:linear-gradient(90deg,#f5b53a,#ff3d57)}
+.bb-bar span{position:relative;z-index:1;display:block;text-align:center;font-size:12px;font-weight:800;line-height:20px;text-shadow:0 1px 2px #0008}
+.bb-meta{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12px;color:#b8c2e6}
+.bb-attack b{color:#ffd75e}
+.bb-ragewrap{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.bb-team{display:grid;gap:6px;font-size:12px;color:#b8c2e6}
+.bb-team>span{display:inline-flex;align-items:center;gap:6px}
+@media(max-width:480px){.bb-pop{font-size:20px}}

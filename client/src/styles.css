@@ -1249,3 +1249,6 @@ html[data-theme="light"] .suggestion-list button{color:#172B4D!important}
 .treasure-host-board .race-board-heading{margin-bottom:12px}
 
 .host-join-link{max-width:100%;overflow-wrap:anywhere;text-align:center;color:var(--live-brand);font-size:13px;font-weight:750;text-decoration:underline;text-underline-offset:3px}.host-copy-link{margin-top:0!important}@media(max-width:650px){.host-join-link{font-size:11px}.host-pin{padding:20px 14px}.host-pin .btn{width:100%;justify-content:center}}
+
+/* Phone: podium columns are narrow, so let scores wrap instead of clipping. */
+@media(max-width:680px){.podium-reveal .podium-score{white-space:normal;text-align:center;font-size:clamp(12px,3.6vw,15px);line-height:1.25;overflow-wrap:anywhere}.podium-reveal .podium-winner .podium-score{font-size:clamp(13px,3.9vw,16px)}.podium-reveal .podium-card{min-width:0}.podium-reveal .podium-score small{display:block;margin-top:2px}}

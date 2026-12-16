@@ -239,6 +239,13 @@ export class PublishedSets {
   }
 }
 
+const AMONG_ROOMS = {
+  engine: ["bridge", "lab"], bridge: ["engine", "greenhouse", "hub"], greenhouse: ["bridge", "comms"],
+  lab: ["engine", "hub", "generator"], hub: ["bridge", "lab", "comms", "cargo", "infirmary"], comms: ["greenhouse", "hub", "airlock"],
+  generator: ["lab", "cargo"], cargo: ["generator", "hub", "infirmary"], infirmary: ["cargo", "hub", "airlock"], airlock: ["infirmary", "comms"],
+};
+const AMONG_STATIONS = Object.keys(AMONG_ROOMS).flatMap((room) => [0, 1].map((n) => ({ id: `${room}:${n}`, room })));
+
 export class LiveRoom {
   constructor(state, env) {
     this.state = state;
@@ -305,6 +312,13 @@ export class LiveRoom {
       endsAt: room.endsAt || null,
       raceStartedAt: room.gameMode === "race" ? room.raceStartedAt || null : null,
       amongPhase: room.gameMode === "among-us" ? room.amongPhase : null,
+      meetingsUsed: room.gameMode === "among-us" ? room.meetingsUsed || 0 : null,
+      meetingsRemaining: room.gameMode === "among-us" ? Math.max(0, 3 - (room.meetingsUsed || 0)) : null,
+      meetingCallBy: room.gameMode === "among-us" ? room.meetingCallBy || null : null,
+      meetingMessages: room.gameMode === "among-us" ? (room.meetingMessages || []).slice(-40) : [],
+      votesCast: room.gameMode === "among-us" ? room.votes?.size || 0 : 0,
+      eligibleVoters: room.gameMode === "among-us" ? [...room.players.values()].filter((item) => item.alive !== false).length : 0,
+      lastEjection: room.gameMode === "among-us" ? room.lastEjection || null : null,
       sabotageDone: room.gameMode === "among-us" ? room.sabotageDone || 0 : null,
       sabotageGoal: room.gameMode === "among-us" ? room.sabotageGoal || 0 : null,
       amongFeed: room.gameMode === "among-us" ? (room.amongFeed || []).slice(-6) : [],
@@ -314,7 +328,7 @@ export class LiveRoom {
       tasksGoal: room.gameMode === "among-us" ? room.taskGoal || 0 : null,
       totalQuestions: room.questions.length,
       remainingSeconds: room.endsAt ? Math.max(0, Math.ceil((room.endsAt - Date.now()) / 1000)) : null,
-      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "among-us" ? { alive: true, hasAnswered: player.amongAnswered !== null, exposedUntil: player.exposedUntil || 0 } : {}) }; }),
+      players: players.map((player) => { const team = room.teams?.get(player.teamId); return { id: player.id, nickname: player.nickname, photoURL: player.photoURL || null, score: room.gameMode === "race" ? (team?.score || 0) : player.score, connected: player.connected, answer: player.answer !== null, ...(room.gameMode === "race" ? { teamId: team?.id || null, teamName: team?.name || null, completedQuestions: team?.raceIndex || 0, raceFinished: Boolean(team?.raceFinishedAt), finishedInMs: team?.finishedInMs || null } : {}), ...(room.gameMode === "among-us" ? { alive: player.alive !== false, hasAnswered: Boolean(player.activeTask), roomId: player.roomId || "hub", hasVoted: Boolean(room.votes?.has(player.id)) } : {}) }; }),
       teams: room.gameMode === "race" ? raceTeams.map((team) => ({ id: team.id, name: team.name, color: team.color ?? 0, resets: team.resets || 0, memberIds: team.memberIds, members: team.memberIds.map((id) => room.players.get(id)?.nickname).filter(Boolean), memberProfiles: team.memberIds.map((id) => { const member = room.players.get(id); return member ? { id: member.id, nickname: member.nickname, photoURL: member.photoURL || null } : null; }).filter(Boolean), photoURL: room.players.get(team.memberIds[0])?.photoURL || null, score: team.score, completedQuestions: team.raceIndex || 0, raceFinished: Boolean(team.raceFinishedAt), finishedInMs: team.finishedInMs || null })) : [],
       leaderboard,
       ...(includeResults ? {
@@ -824,13 +838,14 @@ export class LiveRoom {
   }
 
   // ------------------------------------------------------------------
-  // Among Us (continuous): every player answers at their own pace.
-  // Crew finish tasks, imposters sabotage. Nobody is ever eliminated.
+  // Among Us (map): players walk between rooms, do tasks by answering a
+  // question, hold meetings (5 power) and investigate (3 power).
   // ------------------------------------------------------------------
   amongWinState(room) {
-    const impostors = [...room.players.values()].filter((player) => player.role === "imposter").length;
+    const impostors = [...room.players.values()].filter((player) => player.role === "imposter" && player.alive !== false).length;
     room.impostorsRemaining = impostors;
     if (room.taskGoal && room.taskDone >= room.taskGoal) return "crewmates";
+    if (impostors === 0) return "crewmates";
     if (room.sabotageGoal && room.sabotageDone >= room.sabotageGoal) return "imposters";
     return null;
   }
@@ -839,7 +854,7 @@ export class LiveRoom {
     if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
     if (room.amongProgressTimer) clearTimeout(room.amongProgressTimer);
     room.amongProgressTimer = null;
-    for (const player of room.players.values()) { clearTimeout(player.amongTimer); clearTimeout(player.amongNext); player.amongTimer = null; player.amongNext = null; }
+    for (const player of room.players.values()) { clearTimeout(player.moveTimer); if (player.activeTask) clearTimeout(player.activeTask.timer); player.moveTimer = null; }
   }
 
   amongCheckWin(room) {
@@ -851,10 +866,9 @@ export class LiveRoom {
     return true;
   }
 
-  // Progress goes to everyone at most a few times a second so big games stay smooth.
   amongQueueProgress(room) {
     if (room.amongProgressTimer) return;
-    room.amongProgressTimer = setTimeout(() => { room.amongProgressTimer = null; if (room.status === "playing" || room.status === "paused") this.broadcast(room, "amongProgress"); }, 600);
+    room.amongProgressTimer = setTimeout(() => { room.amongProgressTimer = null; if (room.status === "playing" || room.status === "paused") this.broadcast(room, "amongProgress"); }, 350);
   }
 
   amongFeedAdd(room, text, tone = "info") {
@@ -867,113 +881,160 @@ export class LiveRoom {
     room.phaseTimeout = setTimeout(() => { const active = this.rooms.get(pin); if (active?.status === "playing" && active.amongPhase === phase) this.advanceAmong(active); }, Math.max(0, delayMs));
   }
 
-  advanceAmong(room) {
-    if (room.amongPhase !== "roleReveal") return;
-    room.amongPhase = "playing";
-    room.phaseEndsAt = null;
+  amongSetPhase(room, phase, ms) {
+    room.amongPhase = phase;
+    room.phaseEndsAt = ms ? Date.now() + ms : null;
+    if (ms) this.scheduleAmong(room, ms);
     this.broadcast(room, "amongProgress");
-    for (const player of room.players.values()) this.amongNextQuestion(room, player);
+  }
+
+  advanceAmong(room) {
+    const phase = room.amongPhase;
+    if (phase === "roleReveal") this.amongSetPhase(room, "playing", 0);
+    else if (phase === "talk") this.amongSetPhase(room, "vote", 20000);
+    else if (phase === "vote") this.resolveAmongVote(room);
+    else if (phase === "ejection") { if (!this.amongCheckWin(room)) this.amongSetPhase(room, "playing", 0); }
+  }
+
+  amongTaskList(player) {
+    return (player.tasks || []).map((id) => ({ id, done: player.tasksDoneSet?.has(id) || false }));
   }
 
   startAmongGame(room) {
     const players = [...room.players.values()];
     if (players.length < 3) return this.send(room.hostWs, "error", { message: "Among Us needs at least 3 students to start." });
-    const shuffledPlayers = [...players].sort(() => Math.random() - 0.5);
     const impostorCount = players.length >= 12 ? 3 : players.length >= 7 ? 2 : 1;
-    const imposters = shuffledPlayers.slice(0, impostorCount);
+    const shuffled = [...players].sort(() => Math.random() - 0.5);
+    const imposters = shuffled.slice(0, impostorCount);
     const imposterIds = new Set(imposters.map((player) => player.id));
+    const stationIds = AMONG_STATIONS.map((station) => station.id);
     room.status = "playing";
     room.endsAt = null;
     room.impostorsRemaining = impostorCount;
     room.amongWinner = null;
     room.amongFeed = [];
+    room.meetingsUsed = 0;
+    room.meetingMessages = [];
+    room.votes = new Map();
+    room.lastEjection = null;
     room.crewIntelHistory = new Map();
-    room.taskDone = 0;
-    room.taskGoal = Math.max(12, (players.length - impostorCount) * 8);
     room.sabotageDone = 0;
     room.sabotageGoal = impostorCount * 3;
+    const perPlayer = 3;
+    room.taskDone = 0;
+    room.taskGoal = (players.length - impostorCount) * perPlayer;
     for (const player of players) {
       player.role = imposterIds.has(player.id) ? "imposter" : "crewmate";
-      player.alive = true;
-      player.score = 0;
-      player.correct = 0;
-      player.incorrect = 0;
-      player.answers = [];
-      player.amongAnswered = null;
-      player.amongQuestionIndex = null;
-      player.amongOrder = null;
-      player.amongCursor = 0;
+      player.alive = true; player.score = 0; player.correct = 0; player.incorrect = 0; player.answers = [];
+      player.roomId = "hub"; player.moveTimer = null; player.activeTask = null; player.taskLockUntil = 0;
+      player.amongOrder = null; player.amongCursor = 0;
       player.sabotageReadyAt = 0;
-      player.exposedUntil = 0;
-      player.investigationTargets = new Set();
+      player.tasks = [...stationIds].sort(() => Math.random() - 0.5).slice(0, perPlayer);
+      player.tasksDoneSet = new Set();
       const knownImposters = player.role === "imposter" ? imposters.filter((other) => other.id !== player.id).map((other) => other.nickname) : [];
       this.send(player.ws, "amongRole", { role: player.role, knownImposters });
+      this.send(player.ws, "amongTasks", { tasks: this.amongTaskList(player) });
     }
-    room.amongPhase = "roleReveal";
-    room.phaseEndsAt = Date.now() + 2500;
-    this.broadcast(room, "amongProgress");
-    this.scheduleAmong(room, 2500);
+    this.amongSetPhase(room, "roleReveal", 2500);
   }
 
-  amongNextQuestion(room, player) {
-    if (!player || room.status !== "playing" || room.amongPhase !== "playing") return;
-    clearTimeout(player.amongTimer); clearTimeout(player.amongNext);
-    if (!room.questions.length) return;
+  amongPath(from, to) {
+    if (!AMONG_ROOMS[from] || !AMONG_ROOMS[to]) return null;
+    const prev = { [from]: null }, queue = [from];
+    while (queue.length) {
+      const node = queue.shift();
+      if (node === to) break;
+      for (const next of AMONG_ROOMS[node]) if (!(next in prev)) { prev[next] = node; queue.push(next); }
+    }
+    if (!(to in prev)) return null;
+    const path = []; for (let node = to; node !== from; node = prev[node]) path.unshift(node);
+    return path;
+  }
+
+  amongMove(room, player, to, ws) {
+    if (room.status !== "playing" || room.amongPhase !== "playing" || !player || player.activeTask) return;
+    const path = this.amongPath(player.roomId, String(to));
+    if (!path || !path.length) return;
+    clearTimeout(player.moveTimer);
+    const pin = room.pin, id = player.id;
+    const step = (i) => {
+      const active = this.rooms.get(pin), who = active?.players.get(id);
+      if (!active || !who || active.status !== "playing" || active.amongPhase !== "playing") return;
+      who.roomId = path[i];
+      this.amongQueueProgress(active);
+      if (i + 1 < path.length) who.moveTimer = setTimeout(() => step(i + 1), 750); else who.moveTimer = null;
+    };
+    player.moveTimer = setTimeout(() => step(0), 750);
+    player.movingTo = path[path.length - 1];
+  }
+
+  amongPickQuestion(room, player) {
     if (!player.amongOrder?.length || player.amongCursor >= player.amongOrder.length) {
       player.amongOrder = [...room.questions.keys()].sort(() => Math.random() - 0.5);
       player.amongCursor = 0;
     }
-    const index = player.amongOrder[player.amongCursor++];
-    const question = room.questions[index];
-    const seconds = room.questionDurationSeconds;
-    player.amongQuestionIndex = index;
-    player.amongAnswered = null;
-    player.amongEndsAt = Date.now() + seconds * 1000;
-    this.send(player.ws, "amongQuestion", { question: { prompt: question.prompt, choices: question.choices }, phaseEndsAt: player.amongEndsAt, questionDurationSeconds: seconds, number: (player.correct || 0) + (player.incorrect || 0) + 1 });
-    const pin = room.pin, id = player.id;
-    player.amongTimer = setTimeout(() => {
-      const active = this.rooms.get(pin), who = active?.players.get(id);
-      if (active?.status === "playing" && who && who.amongAnswered === null && who.amongQuestionIndex === index) this.amongResolveAnswer(active, who, null);
-    }, seconds * 1000 + 250);
+    return player.amongOrder[player.amongCursor++];
+  }
+
+  amongServeTask(room, player, ms) {
+    const task = player.activeTask, question = room.questions[task.qIndex];
+    task.endsAt = Date.now() + ms;
+    this.send(player.ws, "amongQuestion", { question: { prompt: question.prompt, choices: question.choices }, station: task.station, phaseEndsAt: task.endsAt, questionDurationSeconds: room.questionDurationSeconds });
+    const pin = room.pin, id = player.id, qIndex = task.qIndex;
+    clearTimeout(task.timer);
+    task.timer = setTimeout(() => { const active = this.rooms.get(pin), who = active?.players.get(id); if (active?.status === "playing" && who?.activeTask?.qIndex === qIndex) this.amongResolveAnswer(active, who, null); }, ms + 250);
+  }
+
+  amongStartTask(room, player, stationId, ws) {
+    if (room.status !== "playing" || room.amongPhase !== "playing" || !player || player.activeTask || !room.questions.length) return;
+    const station = AMONG_STATIONS.find((item) => item.id === stationId);
+    if (!station || !player.tasks.includes(stationId) || player.tasksDoneSet.has(stationId)) return;
+    if (player.roomId !== station.room || player.moveTimer) return this.send(ws, "error", { message: "Walk to that room first." });
+    if (Date.now() < player.taskLockUntil) return;
+    player.activeTask = { station: stationId, qIndex: this.amongPickQuestion(room, player), timer: null, endsAt: 0 };
+    this.amongServeTask(room, player, room.questionDurationSeconds * 1000);
+    this.amongQueueProgress(room);
   }
 
   answerAmongQuestion(room, player, choice, ws) {
-    if (room.status !== "playing" || room.amongPhase !== "playing" || !player || player.amongAnswered !== null || player.amongQuestionIndex == null || !Number.isInteger(choice)) return;
-    const question = room.questions[player.amongQuestionIndex];
+    if (room.status !== "playing" || room.amongPhase !== "playing" || !player?.activeTask || !Number.isInteger(choice)) return;
+    const question = room.questions[player.activeTask.qIndex];
     if (!question || choice < 0 || choice >= question.choices.length) return;
-    if (Date.now() > (player.amongEndsAt || 0) + 400) return this.send(ws, "error", { message: "Time is up for this question." });
+    if (Date.now() > player.activeTask.endsAt + 400) return this.send(ws, "error", { message: "Time is up for this task." });
     this.amongResolveAnswer(room, player, choice);
   }
 
   amongResolveAnswer(room, player, choice) {
-    clearTimeout(player.amongTimer);
-    const question = room.questions[player.amongQuestionIndex];
+    const task = player.activeTask; if (!task) return;
+    clearTimeout(task.timer);
+    const question = room.questions[task.qIndex];
     const answered = choice !== null;
     const correct = answered && choice === question.correctIndex;
-    const taskCredit = correct && player.role === "crewmate";
-    const next = Math.max(0, player.score + (correct ? 1 : -1));
-    const pointsDelta = next - player.score;
-    player.score = next;
-    if (taskCredit) room.taskDone = Math.min(room.taskGoal, (room.taskDone || 0) + 1);
-    player.amongAnswered = { correct, choice, pointsDelta, task: taskCredit };
-    if (correct) player.correct = (player.correct || 0) + 1; else player.incorrect = (player.incorrect || 0) + 1;
-    player.answers ||= [];
+    player.activeTask = null;
+    player.taskLockUntil = Date.now() + 1300;
+    player.score = Math.max(0, player.score + (correct ? 1 : -1));
+    let credit = false;
+    if (correct) {
+      player.tasksDoneSet.add(task.station);
+      if (player.role === "crewmate") { room.taskDone = Math.min(room.taskGoal, (room.taskDone || 0) + 1); credit = true; }
+      player.correct++;
+    } else player.incorrect++;
     player.answers.push({ prompt: question.prompt, selectedText: answered ? question.choices[choice] : "No answer", correctText: question.choices[question.correctIndex], correct, responseTimeMs: 0 });
-    this.send(player.ws, "amongFeedback", { correct, timedOut: !answered, pointsDelta, power: player.score, task: taskCredit, correctIndex: question.correctIndex, choice, sabotageReadyAt: player.sabotageReadyAt || 0 });
+    if (correct && player.tasks.every((id) => player.tasksDoneSet.has(id))) { player.tasks = AMONG_STATIONS.map((item) => item.id).sort(() => Math.random() - 0.5).slice(0, 3); player.tasksDoneSet = new Set(); }
+    this.send(player.ws, "amongFeedback", { correct, timedOut: !answered, power: player.score, task: credit, done: correct, correctIndex: question.correctIndex, choice });
+    this.send(player.ws, "amongTasks", { tasks: this.amongTaskList(player) });
+    const pin = room.pin, id = player.id;
+    setTimeout(() => { const active = this.rooms.get(pin), who = active?.players.get(id); if (who && !who.activeTask) this.send(who.ws, "amongTaskClosed", {}); }, 1200);
     if (this.amongCheckWin(room)) return;
     this.amongQueueProgress(room);
-    const pin = room.pin, id = player.id;
-    player.amongNext = setTimeout(() => { const active = this.rooms.get(pin); if (active) this.amongNextQuestion(active, active.players.get(id)); }, correct ? 1000 : 1700);
   }
 
   investigateAmongPlayer(room, investigator, targetId, ws) {
-    if (room.status !== "playing" || room.amongPhase !== "playing" || !investigator) return;
+    if (room.status !== "playing" || room.amongPhase !== "playing" || !investigator || investigator.alive === false) return;
     if (investigator.score < 3) return this.send(ws, "error", { message: "You need 3 power to investigate." });
     const target = room.players.get(String(targetId || ""));
     if (!target || target.id === investigator.id) return this.send(ws, "error", { message: "Choose another player to investigate." });
     investigator.score -= 3;
-    investigator.investigationTargets ||= new Set();
-    investigator.investigationTargets.add(target.id);
     let signal;
     if (target.role === "crewmate") {
       const previous = room.crewIntelHistory.get(target.id);
@@ -985,11 +1046,9 @@ export class LiveRoom {
     this.amongQueueProgress(room);
   }
 
-  // Imposter ability: costs power, sets the crew back and fills the sabotage meter.
   sabotageAmong(room, imposter, ws) {
-    if (room.status !== "playing" || room.amongPhase !== "playing" || !imposter || imposter.role !== "imposter") return;
+    if (room.status !== "playing" || room.amongPhase !== "playing" || !imposter || imposter.role !== "imposter" || imposter.alive === false) return;
     const now = Date.now();
-    if (now < (imposter.exposedUntil || 0)) return this.send(ws, "error", { message: "You were exposed! Sabotage is blocked for a few seconds." });
     if (now < (imposter.sabotageReadyAt || 0)) return this.send(ws, "error", { message: "Sabotage is recharging." });
     if (imposter.score < 3) return this.send(ws, "error", { message: "You need 3 power to sabotage." });
     imposter.score -= 3;
@@ -1002,60 +1061,84 @@ export class LiveRoom {
     this.broadcast(room, "amongProgress");
   }
 
-  // Crew ability: accuse a player. A real imposter is exposed and blocked from sabotaging for a while.
-  exposeAmong(room, accuser, targetId, ws) {
-    if (room.status !== "playing" || room.amongPhase !== "playing" || !accuser || accuser.role !== "crewmate") return;
-    if (accuser.score < 5) return this.send(ws, "error", { message: "You need 5 power to expose someone." });
-    const target = room.players.get(String(targetId || ""));
-    if (!target || target.id === accuser.id) return this.send(ws, "error", { message: "Choose another player." });
-    accuser.score -= 5;
-    const hit = target.role === "imposter";
-    if (hit) {
-      target.exposedUntil = Date.now() + 20000;
-      target.score = Math.max(0, target.score - 3);
-      room.sabotageDone = Math.max(0, (room.sabotageDone || 0) - 1);
-      this.amongFeedAdd(room, `${accuser.nickname} exposed ${target.nickname} as an imposter!`, "good");
-    } else this.amongFeedAdd(room, `${accuser.nickname} accused ${target.nickname}, but they are a crewmate.`, "warn");
-    this.send(ws, "amongExposeResult", { correct: hit, targetName: target.nickname, power: accuser.score });
+  callAmongMeeting(room, caller, ws) {
+    if (room.status !== "playing" || room.amongPhase !== "playing" || !caller || caller.alive === false) return;
+    if ((room.meetingsUsed || 0) >= 3) return this.send(ws, "error", { message: "No meetings left." });
+    if (caller.score < 5) return this.send(ws, "error", { message: "You need 5 power to call a meeting." });
+    caller.score -= 5;
+    room.meetingsUsed = (room.meetingsUsed || 0) + 1;
+    room.meetingCallBy = caller.nickname;
+    room.meetingMessages = [];
+    room.votes = new Map();
+    room.lastEjection = null;
+    for (const player of room.players.values()) {
+      clearTimeout(player.moveTimer); player.moveTimer = null; player.roomId = "hub";
+      if (player.activeTask) { clearTimeout(player.activeTask.timer); player.activeTask = null; this.send(player.ws, "amongTaskClosed", {}); }
+    }
+    this.amongFeedAdd(room, `${caller.nickname} called an emergency meeting.`, "info");
+    this.amongSetPhase(room, "talk", 25000);
+  }
+
+  recordAmongChat(room, player, text, ws) {
+    if (room.amongPhase !== "talk" || !player || player.alive === false) return;
+    const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 240);
+    if (!clean) return;
+    room.meetingMessages = [...(room.meetingMessages || []), { id: crypto.randomUUID(), nickname: player.nickname, text: clean }].slice(-40);
     this.broadcast(room, "amongProgress");
+  }
+
+  recordAmongVote(room, player, targetId, ws) {
+    if (room.amongPhase !== "vote" || !player || player.alive === false || room.votes.has(player.id)) return;
+    let target = null;
+    if (targetId) { target = room.players.get(String(targetId)); if (!target || target.alive === false || target.id === player.id) return; }
+    room.votes.set(player.id, target ? target.id : null);
+    const alive = [...room.players.values()].filter((item) => item.alive !== false);
+    if (room.votes.size >= alive.length) this.resolveAmongVote(room); else this.broadcast(room, "amongProgress");
+  }
+
+  resolveAmongVote(room) {
+    if (room.amongPhase !== "vote") return;
+    const counts = new Map(); let skips = 0;
+    for (const target of room.votes.values()) { if (!target) skips++; else counts.set(target, (counts.get(target) || 0) + 1); }
+    const tally = [...counts.entries()].map(([id, votes]) => ({ id, nickname: room.players.get(id)?.nickname || "?", votes })).sort((a, b) => b.votes - a.votes);
+    const tied = tally.length > 1 && tally[0].votes === tally[1].votes;
+    let ejected = null;
+    if (tally.length && !tied && tally[0].votes > skips) {
+      const player = room.players.get(tally[0].id);
+      if (player) { player.alive = false; ejected = { id: player.id, nickname: player.nickname, role: player.role }; }
+    }
+    this.amongWinState(room);
+    room.lastEjection = { ejected, tied: tied || (tally.length > 0 && !ejected), tally, skips, impostorsRemaining: room.impostorsRemaining };
+    this.amongSetPhase(room, "ejection", 6000);
   }
 
   pauseAmongGame(room) {
     if (room.status !== "playing") return;
     room.status = "paused";
     const now = Date.now();
-    for (const player of room.players.values()) {
-      player.amongRemainingMs = player.amongAnswered === null && player.amongQuestionIndex != null ? Math.max(0, (player.amongEndsAt || now) - now) : 0;
-      clearTimeout(player.amongTimer); clearTimeout(player.amongNext);
-    }
+    room.phaseRemainingMs = room.phaseEndsAt ? Math.max(0, room.phaseEndsAt - now) : 0;
     if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
+    for (const player of room.players.values()) {
+      clearTimeout(player.moveTimer); player.moveTimer = null;
+      if (player.activeTask) { player.activeTask.remaining = Math.max(0, player.activeTask.endsAt - now); clearTimeout(player.activeTask.timer); }
+    }
     this.broadcast(room, "amongProgress");
   }
 
   resumeAmongGame(room) {
     if (room.status !== "paused") return;
     room.status = "playing";
-    if (room.amongPhase === "roleReveal") { room.phaseEndsAt = Date.now() + 2000; this.scheduleAmong(room, 2000); }
-    else for (const player of room.players.values()) {
-      if (player.amongAnswered === null && player.amongQuestionIndex != null) {
-        player.amongEndsAt = Date.now() + (player.amongRemainingMs || room.questionDurationSeconds * 1000);
-        const index = player.amongQuestionIndex, pin = room.pin, id = player.id, question = room.questions[index];
-        this.send(player.ws, "amongQuestion", { question: { prompt: question.prompt, choices: question.choices }, phaseEndsAt: player.amongEndsAt, questionDurationSeconds: room.questionDurationSeconds, number: (player.correct || 0) + (player.incorrect || 0) + 1, resumed: true });
-        player.amongTimer = setTimeout(() => { const active = this.rooms.get(pin), who = active?.players.get(id); if (active?.status === "playing" && who && who.amongAnswered === null && who.amongQuestionIndex === index) this.amongResolveAnswer(active, who, null); }, (player.amongRemainingMs || 0) + 250);
-      } else this.amongNextQuestion(room, player);
-    }
+    if (room.phaseEndsAt) { room.phaseEndsAt = Date.now() + (room.phaseRemainingMs || 0); this.scheduleAmong(room, room.phaseRemainingMs || 0); }
+    for (const player of room.players.values()) if (player.activeTask) this.amongServeTask(room, player, player.activeTask.remaining || room.questionDurationSeconds * 1000);
     this.broadcast(room, "amongProgress");
   }
 
   sendAmongState(room, player) {
     const knownImposters = player.role === "imposter" ? [...room.players.values()].filter((candidate) => candidate.role === "imposter" && candidate.id !== player.id).map((candidate) => candidate.nickname) : [];
     this.send(player.ws, "amongRole", { role: player.role, knownImposters, resume: true });
+    this.send(player.ws, "amongTasks", { tasks: this.amongTaskList(player) });
     this.send(player.ws, "amongProgress", { room: this.roomView(room) });
-    if (room.amongPhase === "playing" && player.amongQuestionIndex != null && player.amongAnswered === null && room.status === "playing") {
-      const question = room.questions[player.amongQuestionIndex];
-      this.send(player.ws, "amongQuestion", { question: { prompt: question.prompt, choices: question.choices }, phaseEndsAt: player.amongEndsAt, questionDurationSeconds: room.questionDurationSeconds, number: (player.correct || 0) + (player.incorrect || 0) + 1, resumed: true });
-    } else if (room.amongPhase === "playing" && room.status === "playing") this.amongNextQuestion(room, player);
-    this.send(player.ws, "amongAbilities", { sabotageReadyAt: player.sabotageReadyAt || 0, exposedUntil: player.exposedUntil || 0 });
+    if (player.activeTask && room.status === "playing") this.amongServeTask(room, player, Math.max(1000, player.activeTask.endsAt - Date.now()));
   }
 
   // ------------------------------------------------------------------
@@ -1463,7 +1546,11 @@ export class LiveRoom {
       if (message.type === "answer") { this.answerAmongQuestion(room, player, Number(message.choice), ws); return; }
       if (message.type === "investigate") { this.investigateAmongPlayer(room, player, message.targetId, ws); return; }
       if (message.type === "sabotage") { this.sabotageAmong(room, player, ws); return; }
-      if (message.type === "expose") { this.exposeAmong(room, player, message.targetId, ws); return; }
+      if (message.type === "move") { this.amongMove(room, player, message.to, ws); return; }
+      if (message.type === "startTask") { this.amongStartTask(room, player, String(message.station || ""), ws); return; }
+      if (message.type === "callMeeting") { this.callAmongMeeting(room, player, ws); return; }
+      if (message.type === "amongChat") { this.recordAmongChat(room, player, message.text, ws); return; }
+      if (message.type === "amongVote") { this.recordAmongVote(room, player, message.targetId || null, ws); return; }
     }
 
     if (client.role === "player" && message.type === "openChest" && room.gameMode === "gold-quest") {

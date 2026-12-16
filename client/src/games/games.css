@@ -277,3 +277,27 @@ button.qg-answer:disabled{cursor:not-allowed;opacity:.72}
 .qg-center-text{text-align:center}
 button.qg-person{width:100%;text-align:left;cursor:pointer;background:transparent;border:1px solid transparent}
 button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}
+
+/* Among Us ship map */
+.am-map{position:relative;width:100%;aspect-ratio:16/11;border-radius:18px;background:#0c1b3a;border:1px solid rgba(120,160,255,.25);overflow:hidden}
+.am-map svg{position:absolute;inset:0;width:100%;height:100%}
+.am-map svg line{stroke:rgba(150,185,255,.28);stroke-width:5;vector-effect:non-scaling-stroke;stroke-linecap:round}
+.am-room{position:absolute;border-radius:12px;background:linear-gradient(160deg,#1f4fd8,#17399e);border:2px solid rgba(255,255,255,.22);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:3px;box-sizing:border-box;min-width:0}
+.am-room.is-here{border-color:#ffd54a;box-shadow:0 0 0 2px rgba(255,213,74,.35)}
+.am-room-hit{position:absolute;inset:0;background:transparent;border:0;border-radius:inherit;cursor:pointer;z-index:1}
+.am-room-hit:disabled{cursor:default}
+.am-room-name{position:relative;z-index:0;font-size:clamp(8px,1.9vw,13px);font-weight:800;color:#fff;text-align:center;line-height:1.1;pointer-events:none}
+.am-stations{position:relative;z-index:2;display:flex;gap:5px}
+.am-station{width:clamp(18px,3.4vw,26px);height:clamp(18px,3.4vw,26px);border-radius:50%;border:0;background:#ffd54a;color:#3a2a00;font-weight:900;font-size:clamp(10px,2vw,14px);display:grid;place-items:center;cursor:pointer;padding:0}
+.am-station.is-done{background:#2fbf71;color:#fff}
+.am-tokens{position:relative;z-index:0;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;pointer-events:none}
+.am-token{display:inline-flex;border-radius:50%;border:2px solid #fff;line-height:0}
+.am-token.is-me{border-color:#ffd54a}.am-token.is-ghost{opacity:.45}
+.am-task{display:grid;gap:10px}
+.am-tasklist{display:grid;gap:6px}
+.am-tasklist h3{margin:0;font-size:14px}
+.am-tasklist button{display:flex;align-items:center;gap:8px;text-align:left;padding:9px 12px;border-radius:12px;border:1px solid rgba(31,79,216,.25);background:rgba(31,79,216,.08);font-weight:700;cursor:pointer;color:inherit}
+.am-tasklist button small{margin-left:auto;opacity:.7}.am-tasklist button.is-done{opacity:.55;text-decoration:line-through}
+.am-pick{display:flex;flex-wrap:wrap;gap:6px}
+.am-pick .qg-person{width:auto;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(31,79,216,.3)}
+@media(max-width:640px){.am-map{aspect-ratio:4/4.2}.am-room-name{font-size:8px}.am-token{border-width:1px}}

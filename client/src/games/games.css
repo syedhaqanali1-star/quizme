@@ -261,3 +261,8 @@ button.qg-answer:disabled{cursor:not-allowed;opacity:.72}
 .qg-los-rank-row small{color:var(--muted);font-weight:700}.qg-los-rank-correct{font-weight:700;font-size:13px;white-space:nowrap}
 .qg-los-results .live-results-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 @media (max-width:640px){.qg-los-lists{grid-template-columns:1fr}.qg-los-stats{grid-template-columns:1fr 1fr}.qg-los-rank-row small{display:none}}
+
+/* Lobby join link, big and easy to read */
+.host-pin .host-link-label{margin-top:6px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.host-pin .host-join-link{display:block;width:100%;max-width:560px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--brand-soft);font-size:clamp(18px,3.2vw,26px)!important;font-weight:800;text-decoration:none!important;color:var(--brand);line-height:1.25}
+[data-theme="dark"] .host-pin .host-join-link{color:#7DB8F7}

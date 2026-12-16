@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Play, RotateCcw, Sparkles, Square } from "lucide-react";
+import { Check, Circle, Flag, Loader2, Play, RotateCcw, Sparkles, Square, Trophy, X } from "lucide-react";
 import { Markdown } from "./Markdown";
+import { askTutor } from "../services/api";
+
+type Challenge = { title: string; description: string; requirements: string[] };
+type Verdict = { met: boolean; note: string };
+const LEVELS = ["Easy", "Medium", "Hard"];
+
+function parseJson(text: string): any {
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("bad");
+  return JSON.parse(text.slice(a, b + 1));
+}
 
 export const LANGUAGES = [
   { id: "javascript", label: "JavaScript", starter: "// Write your code here\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}\n\nconsole.log(greet(\"world\"));\n" },
@@ -13,7 +24,7 @@ export const LANGUAGES = [
   { id: "other", label: "Other", starter: "" },
 ];
 
-type Saved = { lang: string; code: string; goal: string };
+type Saved = { lang: string; code: string; goal: string; level?: string; challenge?: Challenge | null; verdicts?: Verdict[] | null; summary?: string };
 
 function runInWorker(code: string, onDone: (lines: string[]) => void): () => void {
   const body = `
@@ -32,7 +43,7 @@ function runInWorker(code: string, onDone: (lines: string[]) => void): () => voi
   return () => finish(["Stopped."]);
 }
 
-export function CodeLab({ spaceId, busy, feedback, reviewing, onReview }: { spaceId: string; busy: boolean; feedback: string; reviewing: boolean; onReview: (prompt: string) => void }) {
+export function CodeLab({ spaceId, topic, age, busy, feedback, reviewing, onReview }: { spaceId: string; topic: string; age?: number; busy: boolean; feedback: string; reviewing: boolean; onReview: (prompt: string) => void }) {
   const key = `quizme_codelab_${spaceId}`;
   const [state, setState] = useState<Saved>(() => {
     try { const raw = JSON.parse(localStorage.getItem(key) || "null"); if (raw?.lang) return raw; } catch { /* ignore */ }
@@ -41,6 +52,8 @@ export function CodeLab({ spaceId, busy, feedback, reviewing, onReview }: { spac
   const [output, setOutput] = useState<string[] | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [working, setWorking] = useState<"challenge" | "check" | null>(null);
+  const [problem, setProblem] = useState("");
   const stopRef = useRef<null | (() => void)>(null);
   const gutter = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -60,6 +73,45 @@ export function CodeLab({ spaceId, busy, feedback, reviewing, onReview }: { spac
     setPreview(null); setRunning(true); setOutput(null);
     stopRef.current = runInWorker(state.code, (out) => { setOutput(out.length ? out : ["(no output. Use console.log to print something)"]); setRunning(false); stopRef.current = null; });
   }
+
+  async function newChallenge() {
+    if (working) return;
+    setWorking("challenge"); setProblem("");
+    try {
+      const level = state.level || "Easy";
+      const result = await askTutor({ message: `Create a ${level} ${language.label} coding challenge about "${topic}" for a learner${age ? ` aged ${age}` : ""}. It must be solvable in under 15 lines.`, history: [], context: { topic, age, mode: "challenge" } });
+      const data = parseJson(result.answer);
+      const requirements = (Array.isArray(data.requirements) ? data.requirements : []).map((r: any) => String(r).slice(0, 200)).filter(Boolean).slice(0, 6);
+      if (!data.title || !requirements.length) throw new Error("bad");
+      const starter = typeof data.starter === "string" ? data.starter : "";
+      const untouched = !state.code.trim() || LANGUAGES.some((l) => l.starter === state.code);
+      setState((cur) => ({ ...cur, challenge: { title: String(data.title).slice(0, 100), description: String(data.description || "").slice(0, 600), requirements }, verdicts: null, summary: "", ...(starter && untouched ? { code: starter } : {}) }));
+      setOutput(null); setPreview(null);
+    } catch { setProblem("Couldn't create a challenge. Please try again."); }
+    setWorking(null);
+  }
+
+  async function checkWork() {
+    if (!state.challenge || working) return;
+    setWorking("check"); setProblem("");
+    const fence = "```";
+    const ran = output && output.length ? `\n\nOutput when run:\n${fence}\n${output.join("\n").slice(0, 1500)}\n${fence}` : "\n\n(The student has not run the code.)";
+    try {
+      const result = await askTutor({
+        message: `Challenge: ${state.challenge.title}\n${state.challenge.description}\n\nRequirements:\n${state.challenge.requirements.map((r, i) => `${i + 1}. ${r}`).join("\n")}\n\nStudent's ${language.label} code:\n${fence}${state.lang}\n${state.code.slice(0, 6000)}\n${fence}${ran}`,
+        history: [], context: { topic, age, mode: "check" },
+      });
+      const data = parseJson(result.answer);
+      const list = Array.isArray(data.results) ? data.results : [];
+      const verdicts: Verdict[] = state.challenge.requirements.map((_, i) => ({ met: Boolean(list[i]?.met), note: String(list[i]?.note || "").slice(0, 300) }));
+      setState((cur) => ({ ...cur, verdicts, summary: String(data.summary || "").slice(0, 400) }));
+    } catch { setProblem("Couldn't check your work. Please try again."); }
+    setWorking(null);
+    setTimeout(() => { const wrap = root.current?.closest(".lrn-lab-wrap") as HTMLElement | null, card = root.current?.querySelector(".lab-challenge") as HTMLElement | null; if (wrap && card && window.innerWidth < 1000) wrap.scrollTo({ top: Math.max(0, card.offsetTop - 12), behavior: "smooth" }); }, 150);
+  }
+
+  const metCount = state.verdicts ? state.verdicts.filter((v) => v.met).length : 0;
+  const allMet = Boolean(state.challenge && state.verdicts && metCount === state.challenge.requirements.length);
 
   function review() {
     const fence = "```";
@@ -89,16 +141,43 @@ export function CodeLab({ spaceId, busy, feedback, reviewing, onReview }: { spac
       </div>
       <div className="lab-actions">
         {canRun && (running ? <button type="button" className="btn secondary" onClick={() => stopRef.current?.()}><Square size={15} /> Stop</button> : <button type="button" className="btn secondary" onClick={run} disabled={!state.code.trim()}><Play size={15} /> Run</button>)}
-        <button type="button" className="btn primary" onClick={review} disabled={busy || !state.code.trim()}>{reviewing ? <Loader2 size={15} className="lab-spin" /> : <Sparkles size={15} />} Get AI feedback</button>
+        {state.challenge && <button type="button" className="btn primary" onClick={checkWork} disabled={Boolean(working) || !state.code.trim()}>{working === "check" ? <Loader2 size={15} className="lab-spin" /> : <Check size={15} />} Check my work</button>}
+        <button type="button" className={`btn ${state.challenge ? "secondary" : "primary"}`} onClick={review} disabled={busy || !state.code.trim()}>{reviewing ? <Loader2 size={15} className="lab-spin" /> : <Sparkles size={15} />} Get AI feedback</button>
         <span className="lab-hint">{canRun ? "Ctrl/⌘ + Enter to run" : `Run works for JavaScript and HTML. ${language.label} gets AI feedback only.`}</span>
       </div>
       </div>
       <div className="lab-side">
-      {!output && preview === null && !reviewing && !feedback && <div className="lab-empty"><Sparkles size={22} /><b>Your results show up here</b><span>Run your code to see the output, or press “Get AI feedback” for a review from your tutor.</span></div>}
+      <div className={`lab-panel lab-challenge ${allMet ? "is-done" : ""}`}>
+        <div className="lab-challenge-head">
+          <h4><Flag size={15} /> {state.challenge ? "Your challenge" : "Coding challenge"}</h4>
+          <select className="field lab-level" aria-label="Difficulty" value={state.level || "Easy"} onChange={(e) => set({ level: e.target.value })}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select>
+          <button type="button" className="btn secondary lab-new" onClick={newChallenge} disabled={Boolean(working)}>{working === "challenge" ? <Loader2 size={15} className="lab-spin" /> : <Sparkles size={15} />} {state.challenge ? "New challenge" : "Give me a challenge"}</button>
+        </div>
+        {state.challenge ? (
+          <>
+            <h3 className="lab-ch-title">{state.challenge.title}</h3>
+            {state.challenge.description && <p className="lab-ch-desc">{state.challenge.description}</p>}
+            <ul className="lab-reqs">
+              {state.challenge.requirements.map((req, i) => {
+                const v = state.verdicts?.[i];
+                return (
+                  <li key={i} className={v ? (v.met ? "is-met" : "is-miss") : ""}>
+                    <span className="lab-req-icon">{v ? (v.met ? <Check size={14} /> : <X size={14} />) : <Circle size={10} />}</span>
+                    <span><b>{req}</b>{v?.note && <small>{v.note}</small>}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {state.verdicts && <div className={`lab-score ${allMet ? "is-done" : ""}`}>{allMet ? <><Trophy size={16} /> Challenge complete! All {state.challenge.requirements.length} requirements met.</> : <>{metCount} of {state.challenge.requirements.length} requirements met. Keep going!</>}{state.summary && <p>{state.summary}</p>}</div>}
+          </>
+        ) : <p className="lab-ch-desc">Pick a difficulty and your tutor will set a task with clear requirements. Write your code, run it, then press “Check my work” to see which requirements you have met.</p>}
+        {problem && <p className="lab-problem" role="alert">{problem}</p>}
+      </div>
+      {!output && preview === null && !reviewing && !feedback && !state.challenge && <div className="lab-empty"><Sparkles size={22} /><b>Your results show up here</b><span>Run your code to see the output, or press “Get AI feedback” for a review from your tutor.</span></div>}
       {(output || preview !== null) && (
         <div className="lab-panel">
           <h4>{preview !== null ? "Preview" : "Output"}</h4>
-          {preview !== null ? <iframe className="lab-preview" title="Preview" sandbox="allow-scripts" srcDoc={preview} /> : <pre className="lab-out">{output!.join("\n")}</pre>}
+          {preview !== null ? <iframe className="lab-preview" title="Preview" sandbox="allow-scripts" srcDoc={preview} /> : <pre className="lab-out">{output!.map((line, i) => <span key={i} className={line.startsWith("✖") ? "is-err" : line.startsWith("⚠") ? "is-warn" : ""}>{line + "\n"}</span>)}</pre>}
         </div>
       )}
       {(reviewing || feedback) && (

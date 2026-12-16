@@ -88,9 +88,11 @@ export async function summarizeNotes(text: string) {
 }
 
 export type TutorTurn = { role: "user" | "assistant"; content: string };
-export async function askTutor(payload: { message: string; history: TutorTurn[]; context?: { topic?: string; age?: number; mode?: "learn" | "assistant" | "code" }; cards?: { term: string; definition: string }[] }) {
+export async function askTutor(payload: { message: string; history: TutorTurn[]; context?: { topic?: string; age?: number; mode?: "learn" | "assistant" | "code" | "challenge" | "check" }; cards?: { term: string; definition: string }[] }) {
   if (import.meta.env.DEV && (window as any).__qa) {
     await new Promise((resolve) => setTimeout(resolve, 900));
+    if (payload.context?.mode === "challenge") return { answer: JSON.stringify({ title: "Greeting maker", description: "Write a function that greets a person.", requirements: ["Define a function called greet", "It takes a name and returns a string", "greet() with no name returns Hello, friend!", "Log the result with console.log"], starter: "function greet(name) {\n  // your code\n}\n" }) };
+    if (payload.context?.mode === "check") { const code = payload.message.split("code:")[1] || ""; const ok = /friend/.test(code); return { answer: JSON.stringify({ results: [{ met: true, note: "Found function greet." }, { met: true, note: "Returns a string." }, { met: ok, note: ok ? "Default handled." : "No default for a missing name yet." }, { met: /console\.log/.test(payload.message), note: "" }], summary: ok ? "Great work!" : "Almost there. Handle the missing name." }) }; }
     if (payload.context?.mode === "code") return { answer: "**What's working**\n- Clear function name\n\n**Problems**\n- No problems found, nice!\n\n**How to improve**\n- Add a default value for `name`\n\n**Next step**\nTry `greet()` with no argument." };
     return { answer: `Great question! Here's a quick take on **${payload.message.slice(0, 40)}**.\n\n1. Start with the big idea.\n2. Try a small example.\n3. Check yourself with a question.\n\n- Use \`print("hi")\` to test things\n- Keep each step small\n\n\`\`\`python\nfor i in range(3):\n    print(i)\n\`\`\`\n\nWant a practice question next?` };
   }

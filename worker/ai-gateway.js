@@ -261,7 +261,8 @@ export class AiGateway {
       prompt = "Create 5-15 multiple choice questions from this material. Return JSON {\"questions\":[{\"question\":\"...\",\"choices\":[\"...\",\"...\",\"...\",\"...\"],\"answerIndex\":0,\"explanation\":\"...\"}]}. Exactly four choices per question.\n" + text.slice(0, 25000);
     } else {
       jsonMode = false;
-      const latest = String(body.message ?? body.question ?? "").trim().slice(0, body.message !== undefined ? 4000 : 6000);
+      const wantsCode = body.context && body.context.mode === "code";
+      const latest = String(body.message ?? body.question ?? "").trim().slice(0, wantsCode ? 9000 : body.message !== undefined ? 4000 : 6000);
       if (!latest) throw Object.assign(new Error("Type a question first."), { status: 400 });
       const history = (Array.isArray(body.history) ? body.history : []).slice(-12)
         .map(m => ({ role: m?.role === "user" ? "Student" : "Tutor", content: String(m?.content || "").trim().slice(0, 2000) }))
@@ -276,7 +277,8 @@ export class AiGateway {
         "If you are unsure, say so instead of guessing. Never mention which AI model or company powers you.",
         topic ? "The learning topic is: " + topic + "." : "",
         Number.isInteger(age) && age >= 3 && age <= 120 ? "The learner is " + age + " years old, so match your vocabulary and examples to that age." : "",
-        ctx.mode === "learn" ? "Teach step by step and end with one small practice question or next step." : ""
+        ctx.mode === "learn" ? "Teach step by step and end with one small practice question or next step." : "",
+        ctx.mode === "code" ? "The student is practising coding and wants a code review. Use these Markdown sections: **What's working**, **Problems** (real bugs or errors, with the line or idea), **How to improve** (clarity, style, edge cases), then **Next step** with a hint or a short fixed snippet for the main issue. Do not rewrite the whole program unless asked. If it is correct, say so and suggest one small challenge. Be encouraging and concrete." : ""
       ].filter(Boolean).join(" ");
       prompt = rules + (cards ? "\n\nSTUDY MATERIAL (stay grounded in this when relevant):\n" + cards : "")
         + (history.length ? "\n\nCONVERSATION SO FAR:\n" + history.map(m => m.role + ": " + m.content).join("\n\n") : "")

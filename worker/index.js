@@ -953,7 +953,9 @@ export class LiveRoom {
 
   // Players send their own position (client-side collision); the server only limits speed and keeps it on the map.
   amongPosition(room, player, x, y) {
-    if (room.status !== "playing" || room.amongPhase !== "playing" || !player || player.activeTask) return;
+    const inLobby = room.status === "lobby";
+    if (!player || player.activeTask) return;
+    if (!inLobby && (room.status !== "playing" || room.amongPhase !== "playing")) return;
     x = Number(x); y = Number(y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const now = Date.now();
@@ -961,8 +963,8 @@ export class LiveRoom {
     const limit = AMONG_SPEED * 1.5 * dt + 25;
     let dx = x - player.x, dy = y - player.y; const dist = Math.hypot(dx, dy);
     if (dist > limit) { dx = dx / dist * limit; dy = dy / dist * limit; }
-    player.x = Math.min(1660, Math.max(10, player.x + dx));
-    player.y = Math.min(930, Math.max(10, player.y + dy));
+    player.x = Math.min(inLobby ? 1040 : 1660, Math.max(inLobby ? 720 : 10, (player.x || 0) + dx));
+    player.y = Math.min(inLobby ? 372 : 930, Math.max(inLobby ? 55 : 10, (player.y || 0) + dy));
     player.posAt = now;
     this.amongBroadcastPos(room);
   }
@@ -972,8 +974,8 @@ export class LiveRoom {
     if (room.posTimer) clearTimeout(room.posTimer);
     const send = () => {
       room.posTimer = null;
-      if (room.status !== "playing" && room.status !== "paused") return;
-      const list = [...room.players.values()].map((player) => [player.id, Math.round(player.x), Math.round(player.y)]);
+      if (room.status !== "playing" && room.status !== "paused" && room.status !== "lobby") return;
+      const list = [...room.players.values()].filter((player) => player.x != null).map((player) => [player.id, Math.round(player.x), Math.round(player.y)]);
       const payload = { p: list };
       for (const player of room.players.values()) this.send(player.ws, "amongPos", payload);
       if (room.hostWs) this.send(room.hostWs, "amongPos", payload);
@@ -1451,7 +1453,15 @@ export class LiveRoom {
         } else if (room.gameMode === "among-us") this.sendAmongState(room, room.players.get(id));
         else this.sendQuestion(room, room.players.get(id));
         this.broadcast(room, "scores");
-      } else this.broadcast(room, "lobby");
+      } else {
+        if (room.gameMode === "among-us") {
+          const list = [...room.players.values()];
+          list.forEach((item, i) => { if (item.x == null) { const [x, y] = this.amongSpawnPoint(i, Math.max(list.length, 6)); item.x = x; item.y = y; item.posAt = Date.now(); } });
+          this.send(ws, "amongTeleport", { x: room.players.get(id).x, y: room.players.get(id).y });
+        }
+        this.broadcast(room, "lobby");
+        if (room.gameMode === "among-us") this.amongBroadcastPos(room, true);
+      }
       return;
     }
 

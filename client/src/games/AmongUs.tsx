@@ -26,6 +26,10 @@ function walkable(x: number, y: number) {
   return (mapData.rects as number[][]).some(([x1, y1, x2, y2]) => x >= x1 && x <= x2 && y >= y1 && y <= y2) || (mapData.polys as number[][][]).some((poly) => inPoly(x, y, poly));
 }
 const R = 10;
+function canStandLobby(x: number, y: number) {
+  const hall = (mapData.polys as number[][][])[0];
+  return inPoly(x, y, hall) && inPoly(x + R, y, hall) && inPoly(x - R, y, hall) && inPoly(x, y + R, hall) && inPoly(x, y - R, hall);
+}
 function canStand(x: number, y: number) {
   return walkable(x, y) && walkable(x + R, y) && walkable(x - R, y) && walkable(x, y + R) && walkable(x, y - R);
 }
@@ -64,7 +68,9 @@ function Feed({ items }: { items: any[] }) {
   return <div className="qg-feed" aria-live="polite">{[...items].reverse().slice(0, 2).map((item) => <p key={item.id} className={`is-${item.tone}`}>{item.text}</p>)}</div>;
 }
 
-function WorldMap({ players, myId, tasks, blocked, send, hostView }: { players: any[]; myId?: string; tasks?: any[]; blocked?: boolean; send: (type: string, extra?: any) => void; hostView?: boolean }) {
+function WorldMap({ players, myId, tasks, blocked, send, hostView, lobby, code }: { players: any[]; myId?: string; tasks?: any[]; blocked?: boolean; send: (type: string, extra?: any) => void; hostView?: boolean; lobby?: boolean; code?: string }) {
+  const focusHost = Boolean(hostView && lobby);
+  const stand = lobby ? canStandLobby : canStand;
   useStore();
   const viewRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ w: 360, h: 420 });
@@ -106,8 +112,8 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView }: { players: 
         const [px, py] = posRef.current;
         const nx = px + vx * SPEED * dt, ny = py + vy * SPEED * dt;
         let x = px, y = py;
-        if (canStand(nx, py)) x = nx;
-        if (canStand(x, ny)) y = ny;
+        if (stand(nx, py)) x = nx;
+        if (stand(x, ny)) y = ny;
         posRef.current = [x, y];
       }
       frame((n) => (n + 1) % 1000000);
@@ -120,13 +126,14 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView }: { players: 
       if (Math.abs(x - lastSent.current[0]) + Math.abs(y - lastSent.current[1]) > 1) { lastSent.current = [x, y]; send("pos", { x: Math.round(x), y: Math.round(y) }); }
     }, 100);
     return () => { cancelAnimationFrame(raf); clearInterval(timer); window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
-  }, [hostView, send]);
+  }, [hostView, send, stand]);
 
   const [mx, my] = posRef.current;
-  const scale = hostView ? size.w / MAP_W : Math.max(size.w / (size.w > 700 ? 1050 : 640), size.w / MAP_W, size.h / MAP_H);
+  const scale = focusHost ? size.w / 820 : hostView ? size.w / MAP_W : Math.max(size.w / (size.w > 700 ? 1050 : 640), size.w / MAP_W, size.h / MAP_H);
   const worldW = MAP_W * scale, worldH = MAP_H * scale;
-  const tx = hostView ? 0 : Math.min(0, Math.max(size.w - worldW, size.w / 2 - mx * scale));
-  const ty = hostView ? 0 : Math.min(0, Math.max(size.h - worldH, size.h / 2 - my * scale));
+  const cx = focusHost ? 880 : mx, cy = focusHost ? 215 : my;
+  const tx = hostView && !focusHost ? 0 : Math.min(0, Math.max(size.w - worldW, size.w / 2 - cx * scale));
+  const ty = hostView && !focusHost ? 0 : Math.min(0, Math.max(size.h - worldH, size.h / 2 - cy * scale));
   const myTasks = (tasks || []);
   const near = hostView ? null : myTasks.map((task) => ({ task, s: STATIONS.find((s) => s.id === task.id)! })).filter((item) => item.s && !item.task.done && Math.hypot(item.s.x - mx, item.s.y - my) < 80).sort((a, b) => Math.hypot(a.s.x - mx, a.s.y - my) - Math.hypot(b.s.x - mx, b.s.y - my))[0] || null;
   const nearId = near?.task.id;
@@ -151,11 +158,12 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView }: { players: 
     move(event.nativeEvent);
   };
 
-  const others = players.filter((p) => p.id !== myId).map((p) => { const pos = store.pos.get(p.id); return { p, x: pos ? pos[0] : p.x, y: pos ? pos[1] : p.y }; }).filter((o) => o.x != null && (hostView || Math.hypot(o.x - mx, o.y - my) <= VISION));
+  const others = players.filter((p) => p.id !== myId).map((p) => { const pos = store.pos.get(p.id); return { p, x: pos ? pos[0] : p.x, y: pos ? pos[1] : p.y }; }).filter((o) => o.x != null && (hostView || lobby || Math.hypot(o.x - mx, o.y - my) <= VISION));
   const me = players.find((p) => p.id === myId);
   return (
-    <div className={`am-view ${hostView ? "is-host" : ""}`} ref={viewRef} style={hostView ? { height: size.w * (MAP_H / MAP_W) } : undefined}>
+    <div className={`am-view ${hostView && !lobby ? "is-host" : ""} ${lobby ? "is-lobby" : ""}`} ref={viewRef} style={hostView && !lobby ? { height: size.w * (MAP_H / MAP_W) } : undefined}>
       <div className="am-world" style={{ width: worldW, height: worldH, transform: `translate(${tx}px, ${ty}px)` }}>
+        {lobby && code && <div className="am-board" style={{ left: 880 * scale, top: 98 * scale }}><span>GAME CODE</span><b>{code}</b></div>}
         {!hostView && myTasks.map((task) => { const s = STATIONS.find((item) => item.id === task.id); return s ? <span key={task.id} className={`am-mark ${task.done ? "is-done" : ""} ${task.id === nearId ? "is-near" : ""}`} style={{ left: s.x * scale, top: s.y * scale }} title={taskLabel(task.id)}>{task.done ? <Check size={14} /> : "!"}</span> : null; })}
         {others.map(({ p, x, y }) => <span key={p.id} className={`am-token ${p.alive === false ? "is-ghost" : ""}`} style={{ left: x * scale, top: y * scale }}><GameAvatar player={p} size={30} /><i>{p.nickname}</i></span>)}
         {!hostView && me && <span className={`am-token is-me ${me.alive === false ? "is-ghost" : ""}`} style={{ left: mx * scale, top: my * scale, transition: "none" }}><GameAvatar player={me} size={32} /><i>You</i></span>}
@@ -163,7 +171,7 @@ function WorldMap({ players, myId, tasks, blocked, send, hostView }: { players: 
       {!hostView && (
         <>
           <div className="am-joy" onPointerDown={joyDown} aria-label="Move"><span ref={knob} /></div>
-          <button type="button" className="am-use" disabled={!nearId || blocked} onClick={use}>{nearId ? `Use · ${taskLabel(nearId)}` : "Walk to a !"}</button>
+          {!lobby && <button type="button" className="am-use" disabled={!nearId || blocked} onClick={use}>{nearId ? `Use · ${taskLabel(nearId)}` : "Walk to a !"}</button>}
         </>
       )}
     </div>
@@ -371,6 +379,21 @@ export function AmongPlayer({ data, question, players, answer, score, playerId, 
         </div>
       )}
       <Feed items={data.amongFeed || []} />
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- LOBBY --- */
+export function AmongLobbyHost({ players, pin, send }: { players: any[]; pin: string; send: (type: string, extra?: any) => void }) {
+  return <WorldMap players={players} send={send} hostView lobby code={pin} />;
+}
+
+export function AmongLobbyPlayer({ players, playerId, pin, nickname, send }: { players: any[]; playerId: string; pin: string; nickname: string; send: (type: string, extra?: any) => void }) {
+  return (
+    <section className="qg qg-player am-lobby">
+      <header className="qg-top"><Pill>Game code <b>{pin}</b></Pill><Pill tone="good">{players.length} in the Main Hall</Pill></header>
+      <WorldMap players={players} myId={playerId} send={send} lobby code={pin} />
+      <div className="am-lobby-note"><b>You're in, {nickname}!</b><span>Walk around while you wait. The host will start the game soon. Need 3 players.</span></div>
     </section>
   );
 }

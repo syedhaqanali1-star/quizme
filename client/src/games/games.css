@@ -302,3 +302,11 @@ button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}
 .am-tasklist button small{margin-left:auto;opacity:.7}.am-tasklist button.is-done{opacity:.55;text-decoration:line-through}
 .am-pick{display:flex;flex-wrap:wrap;gap:6px}
 .am-pick .qg-person{width:auto;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(31,79,216,.3)}
+
+.am-view.is-lobby{height:clamp(260px,46vh,440px)}
+.am-board{position:absolute;transform:translate(-50%,-50%);padding:8px 16px;border-radius:12px;background:rgba(6,16,40,.88);border:2px solid #5aa0ff;box-shadow:0 0 18px rgba(90,160,255,.7);text-align:center;z-index:2;pointer-events:none}
+.am-board span{display:block;font-size:10px;font-weight:800;letter-spacing:.14em;color:#8fb8ff}
+.am-board b{display:block;font-size:22px;letter-spacing:.12em;color:#fff}
+.am-lobby{gap:12px}
+.am-lobby-note{display:grid;gap:2px;text-align:center;padding:12px;border-radius:14px;background:rgba(31,79,216,.08);font-size:14px}
+.am-lobby-note span{opacity:.75}

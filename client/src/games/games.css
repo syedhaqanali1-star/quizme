@@ -501,3 +501,37 @@ button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}
 .tw-tip{margin:0;font-size:12px;font-weight:700;text-align:center}
 .tw-dot{display:inline-block;width:10px;height:10px;border-radius:50%}
 @media(max-width:900px){.tw-lists{grid-template-columns:1fr}.tw-side{min-width:40px}}
+
+/* ===== Escape Room ===== */
+.er-scene{position:relative;overflow:hidden;border-radius:18px;padding:16px;background:radial-gradient(ellipse at 50% 0,#13324a 0,transparent 60%),#0b1322;border:1px solid #1f3a5c;color:#eef2ff;display:grid;gap:14px}
+.er-scene.is-compact{padding:10px;gap:8px;border-radius:14px}
+.er-scene.is-empty{min-height:200px;place-items:center;color:#9db4e6}
+.er-alarm{position:absolute;inset:0;background:radial-gradient(circle,#ff2d4a55,#ff2d4a00 70%);pointer-events:none;animation:td-fade .8s ease-out forwards;z-index:3;box-shadow:inset 0 0 0 3px #ff2d4a}
+.er-strip{display:flex;gap:6px;flex-wrap:wrap}
+.er-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:#ffffff0f;border:1px solid #ffffff14;font-size:12px;font-weight:700;color:#8fa3c9}
+.er-chip.is-now{background:#1c4a7a;border-color:#4a9dff;color:#fff;box-shadow:0 0 14px #4a9dff55}
+.er-chip.is-done{background:#134a33;border-color:#22c55e;color:#8bf0b3}
+.er-door-wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+.er-scene.is-compact .er-door-wrap{gap:10px}
+.er-door{position:relative;width:170px;height:210px;border-radius:14px 14px 4px 4px;background:#101a2b;border:3px solid #2c4a73;overflow:hidden;display:grid;place-items:center}
+.er-scene.is-compact .er-door{width:70px;height:88px;border-width:2px}
+.er-panel{position:absolute;top:0;bottom:0;width:50%;background:linear-gradient(180deg,#2a3f63,#1b2b47);border:1px solid #3d5d8e}
+.er-panel.is-l{left:0}.er-panel.is-r{right:0}
+.er-door.is-new .er-panel.is-l{animation:er-open-l .9s ease-out reverse}
+.er-door.is-new .er-panel.is-r{animation:er-open-r .9s ease-out reverse}
+@keyframes er-open-l{to{transform:translateX(-100%)}}@keyframes er-open-r{to{transform:translateX(100%)}}
+.er-door-icon{position:relative;z-index:1;color:#7cc4ff;filter:drop-shadow(0 0 10px #4a9dff)}
+.er-lock{display:grid;gap:10px}
+.er-room-name{display:inline-flex;align-items:center;gap:8px;font-weight:900;letter-spacing:.1em;font-size:13px;color:#7cc4ff}
+.er-digits{display:flex;gap:8px}
+.er-digits b{display:grid;place-items:center;width:52px;height:64px;border-radius:10px;background:#0a1220;border:2px solid #2c4a73;font-size:30px;color:#3b5a88;font-variant-numeric:tabular-nums}
+.er-digits b.is-on{color:#6ef2a6;border-color:#22c55e;text-shadow:0 0 12px #22c55e;background:#0d2a1e}
+.er-scene.is-compact .er-digits b{width:34px;height:42px;font-size:20px}
+.er-progress{position:relative;height:24px;border-radius:12px;background:#ffffff14;overflow:hidden;border:1px solid #ffffff18}
+.er-progress i{position:absolute;inset:0 auto 0 0;display:block;background:linear-gradient(90deg,#2b8cff,#22d3ee);border-radius:12px;transition:width .35s ease}
+.er-progress span{position:relative;z-index:1;display:block;text-align:center;font-size:12px;font-weight:800;line-height:22px}
+.er-timerow{display:flex;justify-content:center}
+.er-clock{display:inline-flex;align-items:center;gap:8px;font-size:26px;font-weight:900;color:#ffd75e;font-variant-numeric:tabular-nums}
+.er-scene.is-compact .er-clock{font-size:15px}
+.er-clock.is-low{color:#ff6a7d;animation:tw-glow 1s ease-in-out infinite}
+@media(max-width:560px){.er-door-wrap{grid-template-columns:auto minmax(0,1fr)}.er-door{width:76px;height:96px}.er-digits b{width:38px;height:48px;font-size:22px}}

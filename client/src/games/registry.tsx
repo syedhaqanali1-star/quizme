@@ -1,5 +1,6 @@
 import { BossHost, BossPlayer } from "./Boss";
 import { TugHost, TugPlayer } from "./Tug";
+import { EscapeHost, EscapePlayer } from "./Escape";
 
 /** Newer game modes. App.tsx reads this to build the mode list, the host setup notes and the live screens. */
 export const NEW_GAMES: Record<string, { label: string; note: string; subtitle: string; Host: any; Player: any }> = {
@@ -14,5 +15,11 @@ export const NEW_GAMES: Record<string, { label: string; note: string; subtitle: 
     note: "Two teams pull one rope. Every correct answer drags the flag toward your side. First team to pull it over the line wins, or whoever is ahead after 4 minutes. Needs at least 2 players.",
     subtitle: "Two teams, one rope. Answer questions to pull.",
     Host: TugHost, Player: TugPlayer,
+  },
+  "escape-room": {
+    label: "Escape Room",
+    note: "Co-op! The team has 8 minutes to open 5 locked doors. Every correct answer feeds the current lock; a wrong answer trips the alarm and undoes a little progress. Works with any number of players.",
+    subtitle: "Open every door together before time runs out.",
+    Host: EscapeHost, Player: EscapePlayer,
   },
 };

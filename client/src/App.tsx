@@ -330,7 +330,7 @@ function connectGame(role: 'host' | 'player' = gameRole || 'player') {
     else if(m.type==='raceProgress'&&m.room?.status!=='finished'){setGameData(m.room);setGameStatus(m.room?.status||'playing')}
     else if(m.type==='raceTeamWait'){setGameData(m.room);setGameQuestion({phase:'raceTeamWait',index:m.index,total:m.total,teamName:m.teamName});setGameStatus('playing')}
     else if(m.type==='amongRole'){setAmongRole(m.role);setAmongIntel(m.role==='imposter'&&m.knownImposters?.length?{text:'Other imposters: '+m.knownImposters.join(', '),signal:'teammates',names:m.knownImposters}:null)}
-    else if(m.type==='amongQuestion'){setAmongNotice('');setGameQuestion({...m.question,phase:'question',number:m.number,phaseEndsAt:m.phaseEndsAt,duration:m.questionDurationSeconds});setGameAnswer(null);setGameEndsAt(m.phaseEndsAt||null);setGameStatus('playing')}
+    else if(m.type==='amongQuestion'){setAmongNotice('');setGameQuestion({...m.question,station:m.station,phase:'question',phaseEndsAt:m.phaseEndsAt,duration:m.questionDurationSeconds});setGameAnswer(null);setGameEndsAt(m.phaseEndsAt||null);setGameStatus('playing')}
     else if(m.type==='amongFeedback'){setGameAnswer(m);setGameData((d:any)=>d?{...d,myScore:m.power}:d)}
     else if(m.type==='amongTasks'){setAmongTasks(m.tasks||[])}
     else if(m.type==='amongTaskClosed'){setGameQuestion(null);setGameAnswer(null)}

@@ -20,6 +20,14 @@ const ROOMS: Record<string, { name: string; x: number; y: number; w: number; h: 
   infirmary: { name: "Infirmary", x: 64, y: 85, w: 20, h: 20, adj: ["cargo", "hub", "airlock"] },
   airlock: { name: "Airlock", x: 87, y: 84, w: 22, h: 22, adj: ["infirmary", "comms"] },
 };
+const SHAPES: Record<string, string> = {
+  hub: "polygon(28% 0,72% 0,100% 28%,100% 72%,72% 100%,28% 100%,0 72%,0 28%)",
+  engine: "polygon(0 14%,14% 0,100% 0,100% 100%,0 100%)", bridge: "polygon(8% 0,92% 0,100% 30%,100% 100%,0 100%,0 30%)",
+  greenhouse: "polygon(0 0,86% 0,100% 14%,100% 100%,0 100%)", lab: "polygon(0 0,100% 0,100% 100%,14% 100%,0 80%)",
+  comms: "polygon(0 0,100% 0,100% 80%,86% 100%,0 100%)", generator: "polygon(0 0,100% 0,100% 100%,0 100%,0 0)",
+  cargo: "polygon(10% 0,100% 0,100% 100%,0 100%,0 14%)", infirmary: "polygon(0 0,90% 0,100% 14%,100% 100%,0 100%)",
+  airlock: "polygon(0 0,100% 0,100% 100%,14% 100%,0 86%)",
+};
 const TASK_NAMES: Record<string, [string, string]> = {
   engine: ["Align thrusters", "Check fuel lines"], bridge: ["Chart the course", "Calibrate sensors"], greenhouse: ["Water the plants", "Sort the seeds"],
   lab: ["Run a sample", "Clean the beakers"], hub: ["Wipe the console", "Sync the logs"], comms: ["Tune the antenna", "Decode a message"],
@@ -56,6 +64,7 @@ function ShipMap({ players, myId, myRoom, tasks, showAll, onRoom, onStation }: {
         const stations = (tasks || []).filter((task) => roomOf(task.id) === id);
         return (
           <div key={id} className={`am-room ${myRoom === id ? "is-here" : ""}`} style={{ left: `${room.x - room.w / 2}%`, top: `${room.y - room.h / 2}%`, width: `${room.w}%`, height: `${room.h}%` }}>
+            <div className="am-shape" style={{ clipPath: SHAPES[id] }} />
             <button type="button" className="am-room-hit" disabled={!onRoom} onClick={() => onRoom?.(id)} aria-label={`Go to ${room.name}`} />
             <span className="am-room-name">{room.name}</span>
             <div className="am-stations">

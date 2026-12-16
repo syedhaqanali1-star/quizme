@@ -118,3 +118,7 @@ html[data-theme="dark"] .lrn-msg.from-user .lrn-bubble,html[data-theme="dark"] .
   .lrn-room.is-code{height:auto;min-height:0;overflow:visible}
   .lrn-room.is-code .lrn-lab-wrap{overflow:visible}
 }
+@media(max-width:640px){
+  .page-wrap:has(.lrn-room) .page-header{display:none}
+  .page-wrap:has(.lrn-room){padding-top:10px;padding-bottom:10px}
+}

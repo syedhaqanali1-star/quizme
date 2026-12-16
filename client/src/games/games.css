@@ -535,3 +535,35 @@ button.qg-person.is-picked{border-color:#1f4fd8;background:rgba(31,79,216,.1)}
 .er-scene.is-compact .er-clock{font-size:15px}
 .er-clock.is-low{color:#ff6a7d;animation:tw-glow 1s ease-in-out infinite}
 @media(max-width:560px){.er-door-wrap{grid-template-columns:auto minmax(0,1fr)}.er-door{width:76px;height:96px}.er-digits b{width:38px;height:48px;font-size:22px}}
+
+/* ===== Memory Match Rush ===== */
+.mr-strip{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;background:#0b1322;color:#dbe6ff;font-size:13px;font-weight:800;margin-bottom:10px}
+.mr-strip span{display:inline-flex;align-items:center;gap:6px}
+.mr-low{color:#ff6a7d}
+.mr-grid{display:grid;gap:10px;perspective:900px}
+.mr-card{position:relative;aspect-ratio:1/1.05;border:0;padding:0;background:none;cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent}
+.mr-card:disabled{cursor:default}
+.mr-inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .35s ease}
+.mr-card.is-face .mr-inner{transform:rotateY(180deg)}
+.mr-back,.mr-front{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center;text-align:center;padding:6px;overflow:hidden}
+.mr-back{background:linear-gradient(145deg,#2b6df0,#1c3f9e);color:#cfe0ff;box-shadow:0 4px 0 #14307a}
+.mr-card:not(:disabled):active .mr-back{transform:translateY(3px);box-shadow:0 1px 0 #14307a}
+.mr-front{transform:rotateY(180deg);background:#fff;border:3px solid var(--c,#94a3b8);color:#10203f;align-content:center;gap:2px;box-shadow:0 4px 0 color-mix(in srgb,var(--c,#94a3b8) 70%,#000)}
+.mr-front small{font-size:9px;letter-spacing:.12em;color:#64748b;font-weight:800}
+.mr-front b{font-size:clamp(11px,2.9vw,15px);line-height:1.15;overflow-wrap:anywhere}
+.mr-card.is-def .mr-front{background:#f4f7ff}
+.mr-card.is-miss .mr-front{background:#ffe3e6;border-color:#ef4444;animation:mr-shake .4s}
+.mr-card.is-done .mr-front{background:color-mix(in srgb,var(--c,#22c55e) 18%,#fff);opacity:.9}
+.mr-card.is-mine .mr-front{outline:3px solid #ffd75e;outline-offset:1px}
+@keyframes mr-shake{25%{transform:rotateY(180deg) translateX(-4px)}75%{transform:rotateY(180deg) translateX(4px)}}
+.mr-grid.is-big{gap:14px}
+.mr-grid.is-big .mr-front b{font-size:clamp(14px,1.5vw,20px)}
+.mr-status{text-align:center;font-weight:800;font-size:14px;padding:8px;border-radius:10px;background:#eaf0ff;color:#27407f;margin-bottom:10px}
+.mr-status.is-bad{background:#ffe3e6;color:#b42318}.mr-status.is-good{background:#dcfce7;color:#166534}
+html[data-theme="dark"] .mr-status{background:#1a2744;color:#c9d8ff}
+html[data-theme="dark"] .mr-status.is-bad{background:#4a1d24;color:#ffb4bd}html[data-theme="dark"] .mr-status.is-good{background:#143d27;color:#8bf0b3}
+html[data-theme="dark"] .mr-front{background:#1b2640;color:#eef2ff}
+html[data-theme="dark"] .mr-front small{color:#93a7d3}
+html[data-theme="dark"] .mr-card.is-def .mr-front{background:#22304f}
+html[data-theme="dark"] .mr-card.is-miss .mr-front{background:#4a1d24;color:#ffd5da}
+html[data-theme="dark"] .mr-card.is-done .mr-front{background:color-mix(in srgb,var(--c,#22c55e) 28%,#1b2640)}

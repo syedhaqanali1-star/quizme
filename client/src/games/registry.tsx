@@ -1,6 +1,7 @@
 import { BossHost, BossPlayer } from "./Boss";
 import { TugHost, TugPlayer } from "./Tug";
 import { EscapeHost, EscapePlayer } from "./Escape";
+import { MemoryHost, MemoryPlayer } from "./Memory";
 
 /** Newer game modes. App.tsx reads this to build the mode list, the host setup notes and the live screens. */
 export const NEW_GAMES: Record<string, { label: string; note: string; subtitle: string; Host: any; Player: any }> = {
@@ -21,5 +22,11 @@ export const NEW_GAMES: Record<string, { label: string; note: string; subtitle: 
     note: "Co-op! The team has 8 minutes to open 5 locked doors. Every correct answer feeds the current lock; a wrong answer trips the alarm and undoes a little progress. Works with any number of players.",
     subtitle: "Open every door together before time runs out.",
     Host: EscapeHost, Player: EscapePlayer,
+  },
+  "memory-rush": {
+    label: "Memory Match Rush",
+    note: "Everyone plays on one shared board of face-down cards. Flip a term, then flip its meaning to claim the pair. Match streaks score more. Clear 3 boards in 5 minutes. Works with any number of players.",
+    subtitle: "Flip cards, match terms with meanings, clear the board.",
+    Host: MemoryHost, Player: MemoryPlayer,
   },
 };

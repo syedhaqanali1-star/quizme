@@ -1,5 +1,6 @@
 import { gatewayRequest } from "./ai-gateway.js";
 export { AiGateway } from "./ai-gateway.js";
+import { towerMethods } from "./tower.js";
 
 const DEFAULT_ORIGINS = [
   "https://quizme.syedhaqanali.workers.dev",
@@ -283,6 +284,7 @@ export class LiveRoom {
   roomView(room, includeResults = false) {
     const view = this.baseRoomView(room, includeResults);
     if (room.gameMode === "last-standing") this.decorateLosView(room, view);
+    if (room.gameMode === "tower-defense") this.decorateTdView(room, view);
     return view;
   }
 
@@ -1347,6 +1349,7 @@ export class LiveRoom {
     room.status = "finished";
     if (room.gameMode === "among-us" && !room.amongWinner) room.amongWinner = "ended";
     if (room.timerInterval) clearInterval(room.timerInterval);
+    if (room.tdInterval) { clearInterval(room.tdInterval); room.tdInterval = null; }
     if (room.phaseTimeout) clearTimeout(room.phaseTimeout);
     if (room.gameMode === "among-us") this.amongClearTimers(room);
     room.timerInterval = null;
@@ -1385,7 +1388,7 @@ export class LiveRoom {
     if (message.type === "host") {
       if (!Array.isArray(message.questions) || !message.questions.length) return this.send(ws, "error", { message: "Add questions before hosting." });
       const gameMode = String(message.gameMode || "gold-quest");
-      if (!['gold-quest', 'classroom-quiz', 'race', 'among-us', 'last-standing'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
+      if (!['gold-quest', 'classroom-quiz', 'race', 'among-us', 'last-standing', 'tower-defense'].includes(gameMode)) return this.send(ws, "error", { message: "That game mode is not available yet." });
       const teamSize = Number(message.teamSize || 1);
       if (gameMode === "race" && ![1, 2, 3, 4].includes(teamSize)) return this.send(ws, "error", { message: "Choose solo or teams of 2, 3, or 4." });
       const questionDurationSeconds = Math.max(5, Math.min(60, Math.round(Number(message.questionDurationSeconds) || (gameMode === 'last-standing' ? 10 : 20))));
@@ -1517,6 +1520,10 @@ export class LiveRoom {
           this.startLosGame(room); return;
         }
         if (room.gameMode === 'among-us') { this.startAmongGame(room); return; }
+        if (room.gameMode === 'tower-defense') {
+          if (!room.players.size) return this.send(ws, "error", { message: "At least one player must join before the game starts." });
+          this.startTdGame(room); return;
+        }
         if (room.gameMode === 'treasure-hunt') {
           if (!room.players.size) return this.send(ws, "error", { message: "At least one player must join before the hunt starts." });
           room.status = "playing"; room.endsAt = null; room.treasureStartedAt = Date.now();
@@ -1581,6 +1588,13 @@ export class LiveRoom {
       if (message.type === "callMeeting") { this.callAmongMeeting(room, player, ws); return; }
       if (message.type === "amongChat") { this.recordAmongChat(room, player, message.text, ws); return; }
       if (message.type === "amongVote") { this.recordAmongVote(room, player, message.targetId || null, ws); return; }
+    }
+
+    if (client.role === "player" && room.gameMode === "tower-defense") {
+      const player = room.players.get(client.playerId);
+      if (player && message.type === "tdBuild") { this.tdBuild(room, player, String(message.kind || ""), message.slot == null ? null : Number(message.slot), ws); return; }
+      if (player && message.type === "tdUpgrade") { this.tdUpgrade(room, player, message.towerId, ws); return; }
+      if (player && message.type === "answer") { this.recordTdAnswer(room, player, Number(message.choice), ws); return; }
     }
 
     if (client.role === "player" && message.type === "openChest" && room.gameMode === "gold-quest") {
@@ -1745,3 +1759,5 @@ export class EmailOtpState {
     }
   }
 }
+
+Object.assign(LiveRoom.prototype, towerMethods);

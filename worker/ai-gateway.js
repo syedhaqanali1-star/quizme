@@ -175,24 +175,25 @@ export class AiGateway {
       await tx.put(key, stats);
     });
   }
-  async providerCall(provider, model, prompt, jsonMode, media) {
+  async providerCall(provider, model, prompt, jsonMode, media, opts = {}) {
     const config = configWith(await this.state.storage.get("config"));
     const providerConfig = config.providers[provider];
     const key = provider === "gemini" ? this.env.GEMINI_API_KEY : this.env.NVIDIA_API_KEY;
     if (!providerConfig.enabled) throw Object.assign(new Error(provider + " is disabled in AI settings."), { status: 503, provider });
     if (!key) throw Object.assign(new Error(provider + " API key is not configured as a Cloudflare Worker secret."), { status: 503, provider });
     let last;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const attempts = opts.attempts || 3, maxTokens = opts.maxTokens || 4096;
+    for (let attempt = 0; attempt < attempts; attempt++) {
       await this.reserveProviderCall(provider, config);
       try {
         let result;
-        const signal = AbortSignal.timeout(60000);
+        const signal = AbortSignal.timeout(opts.timeoutMs || 60000);
         if (provider === "gemini") {
           const parts = [{ text: prompt }];
           if (media) parts.push({ inlineData: { mimeType: media.mimeType, data: media.fileBase64 } });
           result = await fetch(providerConfig.baseUrl + "/models/" + encodeURIComponent(model) + ":generateContent", {
             method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-            body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { temperature: 0.3, maxOutputTokens: 4096, ...(jsonMode ? { responseMimeType: "application/json" } : {}) } }), signal
+            body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens, ...(jsonMode ? { responseMimeType: "application/json" } : {}) } }), signal
           });
         } else {
           const content = media?.mimeType?.startsWith("image/")
@@ -200,7 +201,7 @@ export class AiGateway {
             : prompt;
           result = await fetch(providerConfig.baseUrl.replace(/\/$/, "") + "/chat/completions", {
             method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-            body: JSON.stringify({ model, messages: [{ role: "user", content }], temperature: 0.3, max_tokens: 4096, ...(jsonMode ? { response_format: { type: "json_object" } } : {}) }), signal
+            body: JSON.stringify({ model, messages: [{ role: "user", content }], temperature: 0.3, max_tokens: maxTokens, ...(jsonMode ? { response_format: { type: "json_object" } } : {}) }), signal
           });
         }
         await this.record(provider, result.status);
@@ -212,11 +213,11 @@ export class AiGateway {
         }
         const detail = (await result.text()).slice(0, 180);
         last = Object.assign(new Error(provider + " request failed (" + result.status + "). " + detail), { status: result.status, provider });
-        if (!transient.has(result.status) || attempt === 2) throw last;
+        if (!transient.has(result.status) || attempt === attempts - 1) throw last;
       } catch (error) {
         if (error.provider) throw error;
         last = Object.assign(new Error(error.name === "TimeoutError" ? provider + " request timed out." : provider + " could not be reached."), { status: 503, provider });
-        if (attempt === 2) throw last;
+        if (attempt === attempts - 1) throw last;
       }
       await sleep(Math.min(3000, 250 * (2 ** attempt) + Math.floor(Math.random() * 150)));
     }
@@ -227,10 +228,9 @@ export class AiGateway {
     if (pathname === "/api/ai/image") return body.mimeType === "application/pdf" ? "pdfUnderstanding" : body.mimeType === "text/plain" ? "notesSummarization" : "imageToStudyMaterial";
     if (pathname === "/api/ai/summarize") return "notesSummarization";
     if (pathname === "/api/ai/quiz") return "quizGeneration";
+    if (body.context && ["learn", "code", "challenge", "check"].includes(body.context.mode)) return "generalStudyAssistant";
     const q = String(body.message ?? body.question ?? "").slice(0, 4000).toLowerCase();
     if (/\b(integral|derivative|induction proof|proof by|eigenvalue|differential equation|complex math)\b/.test(q)) return "complexMathReasoning";
-    if (/\b(advanced problem|multi[- ]step problem|solve this challenge|hardest part)\b/.test(q)) return "advancedProblemSolving";
-    if (/\b(explain in depth|deep explanation|difficult concept|advanced explanation|explain thoroughly)\b/.test(q)) return "difficultExplanations";
     return "generalStudyAssistant";
   }
   async perform(payload, feature, config) {
@@ -242,6 +242,7 @@ export class AiGateway {
     const media = body.fileBase64 ? { mimeType: String(body.mimeType || "application/octet-stream"), fileBase64: body.fileBase64 } : null;
     let prompt = "";
     let jsonMode = true;
+    let opts = {};
     if (feature === "flashcardGeneration") {
       const instruction = String(body.instruction || "").trim().slice(0, 1000);
       if (!text && !instruction) throw Object.assign(new Error("Describe what you want the AI to make, or add study material."), { status: 400 });
@@ -264,19 +265,23 @@ export class AiGateway {
       const wantsCode = body.context && ["code", "challenge", "check"].includes(body.context.mode);
       const latest = String(body.message ?? body.question ?? "").trim().slice(0, wantsCode ? 9000 : body.message !== undefined ? 4000 : 6000);
       if (!latest) throw Object.assign(new Error("Type a question first."), { status: 400 });
-      const history = (Array.isArray(body.history) ? body.history : []).slice(-12)
+      const history = (Array.isArray(body.history) ? body.history : []).slice(-8)
         .map(m => ({ role: m?.role === "user" ? "Student" : "Tutor", content: String(m?.content || "").trim().slice(0, 2000) }))
         .filter(m => m.content);
       const ctx = body.context && typeof body.context === "object" ? body.context : {};
       const topic = String(ctx.topic || "").trim().slice(0, 120);
       const age = Number(ctx.age);
+      const hasAge = Number.isInteger(age) && age >= 3 && age <= 120;
+      const ageBand = !hasAge ? "" : age <= 7 ? "very simple short words, tiny sentences, playful everyday examples, no jargon" : age <= 11 ? "simple words, short sentences, fun relatable examples (games, school, animals), explain any new term" : age <= 14 ? "clear everyday language, friendly tone, relatable examples, define technical terms briefly" : age <= 17 ? "clear language with some technical terms explained, practical examples" : "standard adult-level language with proper terminology and concise explanations";
+      jsonMode = ["challenge", "check"].includes(ctx.mode);
+      opts = { attempts: 2, timeoutMs: 25000, maxTokens: ctx.mode === "code" ? 1100 : jsonMode ? 900 : 800 };
       const rules = [
         "You are Quizme, a friendly, accurate study tutor.",
-        "Answer the student's latest message directly. Keep it clear and focused (about 150 words unless they ask for more).",
+        "Answer the student's latest message directly. Keep it clear and focused (about 120 words unless they ask for more; shorter is better).",
         "Format with Markdown: short paragraphs, bullet or numbered lists, **bold** for key terms, and fenced code blocks for code.",
         "If you are unsure, say so instead of guessing. Never mention which AI model or company powers you.",
         topic ? "The learning topic is: " + topic + "." : "",
-        Number.isInteger(age) && age >= 3 && age <= 120 ? "The learner is " + age + " years old, so match your vocabulary and examples to that age." : "",
+        hasAge ? "IMPORTANT: the learner is " + age + " years old. Write for that age: " + ageBand + ". Match the depth of the content, the difficulty of any task or question, and your tone to a " + age + "-year-old." : "",
         ctx.mode === "learn" ? "Teach step by step and end with one small practice question or next step." : "",
         ctx.mode === "challenge" ? 'Reply with ONLY one JSON object, no Markdown fences, in this shape: {"title": string, "description": string (1-3 short sentences, what to build), "requirements": string[] (3 to 5 short, concrete, testable requirements the student can verify by running the code), "starter": string (a few lines of starter code in the requested language with comments, or "")}.' : "",
         ctx.mode === "check" ? 'You are checking a student\'s solution against each numbered requirement. Judge strictly by reading the code and the output shown (do not assume anything that is not there). Reply with ONLY one JSON object, no Markdown fences: {"results": [{"met": boolean, "note": string (one short friendly sentence: why it is met, or what is missing)} ... one per requirement in the same order], "summary": string (one encouraging sentence)}.' : "",
@@ -289,13 +294,13 @@ export class AiGateway {
     await this.reserveUsage(payload.uid, config);
     let answer;
     try {
-      answer = await this.providerCall(selected.provider, selected.model, prompt, jsonMode, media);
+      answer = await this.providerCall(selected.provider, selected.model, prompt, jsonMode, media, opts);
     } catch (firstError) {
       const fallback = selected.provider === "gemini"
         ? config.models.geminiFailureFallback
         : config.models[feature].provider === "gemini" ? config.models[feature] : config.models[feature === "imageToStudyMaterial" ? "imageToStudyMaterial" : "generalStudyAssistant"];
       if (!fallback || fallback.provider === selected.provider) throw firstError;
-      answer = await this.providerCall(fallback.provider, fallback.model, prompt, jsonMode, media);
+      answer = await this.providerCall(fallback.provider, fallback.model, prompt, jsonMode, media, opts);
     }
     if (["generalStudyAssistant", "difficultExplanations", "complexMathReasoning", "advancedProblemSolving"].includes(feature)) return { answer };
     let parsed;

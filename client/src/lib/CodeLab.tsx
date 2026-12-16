@@ -141,7 +141,7 @@ export function CodeLab({ spaceId, topic, age, busy, feedback, reviewing, onRevi
       </div>
       <div className="lab-actions">
         {canRun && (running ? <button type="button" className="btn secondary" onClick={() => stopRef.current?.()}><Square size={15} /> Stop</button> : <button type="button" className="btn secondary" onClick={run} disabled={!state.code.trim()}><Play size={15} /> Run</button>)}
-        {state.challenge && <button type="button" className="btn primary" onClick={checkWork} disabled={Boolean(working) || !state.code.trim()}>{working === "check" ? <Loader2 size={15} className="lab-spin" /> : <Check size={15} />} Check my work</button>}
+        {state.challenge && <button type="button" className="btn primary" onClick={checkWork} disabled={Boolean(working) || !state.code.trim()}>{working === "check" ? <Loader2 size={15} className="lab-spin" /> : <Check size={15} />} I'm done, check it</button>}
         <button type="button" className={`btn ${state.challenge ? "secondary" : "primary"}`} onClick={review} disabled={busy || !state.code.trim()}>{reviewing ? <Loader2 size={15} className="lab-spin" /> : <Sparkles size={15} />} Get AI feedback</button>
         <span className="lab-hint">{canRun ? "Ctrl/⌘ + Enter to run" : `Run works for JavaScript and HTML. ${language.label} gets AI feedback only.`}</span>
       </div>
@@ -170,10 +170,10 @@ export function CodeLab({ spaceId, topic, age, busy, feedback, reviewing, onRevi
             </ul>
             {state.verdicts && <div className={`lab-score ${allMet ? "is-done" : ""}`}>{allMet ? <><Trophy size={16} /> Challenge complete! All {state.challenge.requirements.length} requirements met.</> : <>{metCount} of {state.challenge.requirements.length} requirements met. Keep going!</>}{state.summary && <p>{state.summary}</p>}</div>}
           </>
-        ) : <p className="lab-ch-desc">Pick a difficulty and your tutor will set a task with clear requirements. Write your code, run it, then press “Check my work” to see which requirements you have met.</p>}
+        ) : <p className="lab-ch-desc">Pick a difficulty and your tutor will set a task with clear requirements. Write your code, run it, then press “I'm done, check it” to see which requirements you have met.</p>}
         {problem && <p className="lab-problem" role="alert">{problem}</p>}
       </div>
-      {!output && preview === null && !reviewing && !feedback && !state.challenge && <div className="lab-empty"><Sparkles size={22} /><b>Your results show up here</b><span>Run your code to see the output, or press “Get AI feedback” for a review from your tutor.</span></div>}
+      {!output && preview === null && !reviewing && !feedback && !state.challenge && <div className="lab-empty"><Sparkles size={22} /><b>Your results show up here</b><span>Run your code to see the output, then press “I'm done, check it” for a review from your tutor.</span></div>}
       {(output || preview !== null) && (
         <div className="lab-panel">
           <h4>{preview !== null ? "Preview" : "Output"}</h4>

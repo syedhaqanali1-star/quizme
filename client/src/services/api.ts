@@ -96,7 +96,7 @@ export async function askTutor(payload: { message: string; history: TutorTurn[];
     if (payload.context?.mode === "code") return { answer: "**What's working**\n- Clear function name\n\n**Problems**\n- No problems found, nice!\n\n**How to improve**\n- Add a default value for `name`\n\n**Next step**\nTry `greet()` with no argument." };
     return { answer: `Great question! Here's a quick take on **${payload.message.slice(0, 40)}**.\n\n1. Start with the big idea.\n2. Try a small example.\n3. Check yourself with a question.\n\n- Use \`print("hi")\` to test things\n- Keep each step small\n\n\`\`\`python\nfor i in range(3):\n    print(i)\n\`\`\`\n\nWant a practice question next?` };
   }
-  return api<{ answer: string }>("/ai/assistant", { method: "POST", body: JSON.stringify({ message: payload.message, history: payload.history.slice(-12), context: payload.context || {}, cards: payload.cards || [] }) });
+  return api<{ answer: string }>("/ai/assistant", { method: "POST", body: JSON.stringify({ message: payload.message, history: payload.history.slice(-8), context: payload.context || {}, cards: payload.cards || [] }) });
 }
 
 export async function loadAiAdminConfig() {

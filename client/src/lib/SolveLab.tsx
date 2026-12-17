@@ -8,6 +8,17 @@ type StepVerdict = { ok: boolean; note: string };
 type Result = { steps: StepVerdict[]; answerCorrect: boolean; correctAnswer: string; summary: string; nextStep: string };
 type Saved = { level?: string; problem?: Problem | null; steps: string[]; answer: string; result?: Result | null; solution?: string; hintShown?: boolean };
 
+export type Kind = "math" | "science" | "language" | "writing" | "other";
+export function subjectKind(topic: string): Kind {
+  const t = topic.toLowerCase();
+  if (/\b(physics|chemistry|science|biology|bio|geology|astronomy|anatomy|environment)\b/.test(t)) return "science";
+  if (/\b(math|maths|algebra|geometry|calculus|trig|trigonometry|statistics|arithmetic|fractions?|equations?|accounting|economics)\b/.test(t)) return "math";
+  if (/\b(spanish|french|german|arabic|urdu|hindi|chinese|mandarin|japanese|korean|italian|portuguese|russian|turkish|latin|language|vocabulary|grammar)\b/.test(t)) return "language";
+  if (/\b(english|writing|essay|literature|poetry|story|reading|journalism)\b/.test(t)) return "writing";
+  return "other";
+}
+const ACCENTS = ["é", "è", "à", "ç", "ñ", "ü", "ö", "ä", "ß", "¿", "¡", "î", "ô", "œ"];
+const PLACEHOLDER: Record<Kind, [string, string]> = { math: ["Step 1: your first move…", "Step"], science: ["Step 1: your first move…", "Step"], language: ["Write your first line…", "Line"], writing: ["Write your first line…", "Line"], other: ["Write your first line…", "Line"] };
 const LEVELS = ["Easy", "Medium", "Hard"];
 const SYMBOLS = ["²", "³", "√", "×", "÷", "±", "π", "≤", "≥", "≠", "≈", "°", "∞", "∑", "∫", "Δ", "θ", "½"];
 
@@ -19,6 +30,7 @@ function parseJson(text: string): any {
 
 export function SolveLab({ spaceId, topic, age }: { spaceId: string; topic: string; age?: number }) {
   const key = `quizme_solvelab_${spaceId}`;
+  const kind = subjectKind(topic);
   const [state, setState] = useState<Saved>(() => {
     try { const raw = JSON.parse(localStorage.getItem(key) || "null"); if (raw && Array.isArray(raw.steps)) return raw; } catch { /* ignore */ }
     return { steps: [""], answer: "" };
@@ -110,16 +122,16 @@ export function SolveLab({ spaceId, topic, age }: { spaceId: string; topic: stri
                 </div>
               )}
             </>
-          ) : <p className="lab-ch-desc">Pick a difficulty and your tutor will set a problem on “{topic}”. Write your working one step per line, then press “Check my work” and the tutor marks every step.</p>}
+          ) : <p className="lab-ch-desc">Pick a difficulty and your tutor will set a problem on “{topic}”. Write your answer one step or line at a time, then press “Check my work” and the tutor marks every step.</p>}
           {problem && <p className="lab-problem" role="alert">{problem}</p>}
           <button type="button" className="btn secondary lab-new" onClick={newProblem} disabled={Boolean(working)}>{working === "problem" ? <Loader2 size={15} className="lab-spin" /> : <Sparkles size={15} />} {state.problem ? "New problem" : "Give me a problem"}</button>
         </div>
       </div>
       <div className="lab-main">
         <div className="lab-panel sl-work">
-          <h4>Show your work</h4>
-          <div className="sl-symbols" role="toolbar" aria-label="Math symbols">
-            {SYMBOLS.map((sym) => <button key={sym} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insertSymbol(sym)}>{sym}</button>)}
+          <h4>{kind === "math" || kind === "science" ? "Show your work" : "Your answer"}</h4>
+          <div className="sl-symbols" role="toolbar" aria-label="Symbols" hidden={kind === "writing" || kind === "other"}>
+            {(kind === "language" ? ACCENTS : kind === "math" || kind === "science" ? SYMBOLS : []).map((sym) => <button key={sym} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insertSymbol(sym)}>{sym}</button>)}
           </div>
           <ol className="sl-steps">
             {state.steps.map((step, i) => {
@@ -128,7 +140,7 @@ export function SolveLab({ spaceId, topic, age }: { spaceId: string; topic: stri
                 <li key={i} className={v ? (v.ok ? "is-met" : "is-miss") : ""}>
                   <span className="sl-num">{v ? (v.ok ? <Check size={13} /> : <X size={13} />) : i + 1}</span>
                   <div>
-                    <textarea data-step={i} rows={1} className="field sl-step" value={step} placeholder={i === 0 ? "Step 1: write what you do first…" : `Step ${i + 1}…`} aria-label={`Step ${i + 1}`}
+                    <textarea data-step={i} rows={1} className="field sl-step" value={step} placeholder={i === 0 ? PLACEHOLDER[kind][0] : `${PLACEHOLDER[kind][1]} ${i + 1}…`} aria-label={`${PLACEHOLDER[kind][1]} ${i + 1}`}
                       onFocus={(e) => { focused.current = e.currentTarget; }}
                       onChange={(e) => { setStep(i, e.target.value); e.currentTarget.style.height = "auto"; e.currentTarget.style.height = e.currentTarget.scrollHeight + "px"; }}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (step.trim()) { setState((s) => ({ ...s, steps: [...s.steps.slice(0, i + 1), "", ...s.steps.slice(i + 1)] })); setTimeout(() => (root.current?.querySelectorAll<HTMLTextAreaElement>(".sl-step")[i + 1])?.focus(), 0); } } else if (e.key === "Backspace" && !step && state.steps.length > 1) { e.preventDefault(); setState((s) => ({ ...s, steps: s.steps.filter((_, k) => k !== i) })); setTimeout(() => (root.current?.querySelectorAll<HTMLTextAreaElement>(".sl-step")[Math.max(0, i - 1)])?.focus(), 0); } }} />
@@ -138,9 +150,9 @@ export function SolveLab({ spaceId, topic, age }: { spaceId: string; topic: stri
               );
             })}
           </ol>
-          <button type="button" className="btn secondary sl-add" onClick={() => set({ steps: [...state.steps, ""] })}><Plus size={14} /> Add step</button>
-          <label className="sl-answer">Final answer
-            <input className="field" value={state.answer} placeholder="e.g. x = 6" data-answer onFocus={(e) => { focused.current = e.currentTarget; }} onChange={(e) => set({ answer: e.target.value })} />
+          <button type="button" className="btn secondary sl-add" onClick={() => set({ steps: [...state.steps, ""] })}><Plus size={14} /> Add {PLACEHOLDER[kind][1].toLowerCase()}</button>
+          <label className="sl-answer">{kind === "math" || kind === "science" ? "Final answer" : "Final answer or summary"}
+            <input className="field" value={state.answer} placeholder={kind === "math" || kind === "science" ? "e.g. x = 6" : "Your final answer"} data-answer onFocus={(e) => { focused.current = e.currentTarget; }} onChange={(e) => set({ answer: e.target.value })} />
           </label>
         </div>
         <div className="lab-actions">

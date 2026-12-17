@@ -143,3 +143,9 @@ html[data-theme="dark"] .lrn-msg.from-user .lrn-bubble,html[data-theme="dark"] .
 .sl-answer{display:grid;gap:6px;margin-top:12px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .sl-answer .field{margin:0;text-transform:none;letter-spacing:0;font-size:16px;font-weight:700}
 @media(max-width:650px){.sl-step,.sl-answer .field{font-size:16px}.sl-symbols button{min-width:40px;height:40px}}
+.learn-chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 2px}
+.learn-chip{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:600 13px/1 inherit;cursor:pointer;touch-action:manipulation}
+.learn-chip:hover{background:var(--brand-soft);border-color:var(--brand)}
+.learn-chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 2px}
+.learn-chip{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:600 13px/1 inherit;cursor:pointer;touch-action:manipulation}
+.learn-chip:hover{background:var(--brand-soft);border-color:var(--brand)}

@@ -1,5 +1,19 @@
 import { Fragment, type ReactNode } from "react";
 
+const SUP: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "n": "ⁿ", "-": "⁻" };
+// Turns leftover LaTeX-style maths into readable plain text.
+function cleanMath(text: string): string {
+  return text
+    .replace(/\\\(|\\\)|\\\[|\\\]/g, "")
+    .replace(/\$\$?([^$\n]+)\$\$?/g, "$1")
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1)/($2)")
+    .replace(/\\sqrt\{([^{}]+)\}/g, "√($1)")
+    .replace(/\\(times|cdot)/g, "×").replace(/\\div/g, "÷").replace(/\\pm/g, "±").replace(/\\pi/g, "π")
+    .replace(/\\(leq?|le)\b/g, "≤").replace(/\\(geq?|ge)\b/g, "≥").replace(/\\neq?/g, "≠").replace(/\\approx/g, "≈")
+    .replace(/\\(theta)/g, "θ").replace(/\\Delta/g, "Δ").replace(/\\infty/g, "∞").replace(/\\(left|right)/g, "")
+    .replace(/\^\{?(-?\d+|n)\}?/g, (_m, p: string) => p.split("").map((c) => SUP[c] ?? c).join(""));
+}
+
 // Small, safe Markdown renderer for tutor replies (no HTML is ever injected).
 function inline(text: string, keyBase: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -18,7 +32,8 @@ function inline(text: string, keyBase: string): ReactNode[] {
 }
 
 export function Markdown({ text }: { text: string }) {
-  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  let inFence = false;
+  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n").map((l) => { if (/^```/.test(l)) { inFence = !inFence; return l; } return inFence ? l : cleanMath(l); });
   const blocks: ReactNode[] = [];
   let i = 0, n = 0;
   while (i < lines.length) {

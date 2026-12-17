@@ -122,3 +122,24 @@ html[data-theme="dark"] .lrn-msg.from-user .lrn-bubble,html[data-theme="dark"] .
   .page-wrap:has(.lrn-room) .page-header{display:none}
   .page-wrap:has(.lrn-room){padding-top:10px;padding-bottom:10px}
 }
+
+/* ===== Solve Lab ===== */
+.sl-problem{margin:0 0 10px;font-size:15px;line-height:1.6;font-weight:600;white-space:pre-wrap}
+.sl-hint{display:flex;gap:8px;align-items:flex-start;margin:6px 0 0;padding:9px 11px;border-radius:10px;background:var(--brand-soft);font-size:13.5px;line-height:1.5}
+.sl-hint svg{flex:none;margin-top:2px;color:var(--brand)}
+.sl-hintbtn{min-height:38px;justify-content:center}
+.sl-symbols{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.sl-symbols button{min-width:36px;height:36px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font:600 16px/1 inherit;cursor:pointer;touch-action:manipulation}
+.sl-symbols button:hover{background:var(--brand-soft)}
+.sl-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sl-steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:start;padding:6px;border-radius:12px;border:1px solid transparent}
+.sl-steps li.is-met{border-color:color-mix(in srgb,var(--success) 50%,var(--line));background:color-mix(in srgb,var(--success) 8%,var(--surface))}
+.sl-steps li.is-miss{border-color:color-mix(in srgb,var(--error) 45%,var(--line));background:color-mix(in srgb,var(--error) 7%,var(--surface))}
+.sl-num{display:grid;place-items:center;width:26px;height:26px;margin-top:8px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:800}
+.is-met .sl-num{background:var(--success);color:#fff}.is-miss .sl-num{background:var(--error);color:#fff}
+.sl-step{min-height:42px;height:auto;margin:0;padding:10px 12px;resize:none;line-height:1.5;font-size:15px;overflow:hidden}
+.sl-steps small{display:block;margin:4px 2px 0;font-weight:600;color:var(--muted);font-size:12.5px}
+.sl-add{margin-top:10px;min-height:38px}
+.sl-answer{display:grid;gap:6px;margin-top:12px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.sl-answer .field{margin:0;text-transform:none;letter-spacing:0;font-size:16px;font-weight:700}
+@media(max-width:650px){.sl-step,.sl-answer .field{font-size:16px}.sl-symbols button{min-width:40px;height:40px}}

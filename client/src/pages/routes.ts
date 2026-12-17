@@ -47,12 +47,12 @@ export function pageFromPath(pathname: string): RoutePage {
   return (Object.entries(routes).find(([, path]) => path === pathname)?.[0] as RoutePage) || "Home";
 }
 
-export type LearnTab = "chat" | "code";
+export type LearnTab = "chat" | "code" | "solve";
 export function learnPath(spaceId?: string | null, tab: LearnTab = "chat") {
   return spaceId ? `/learn/${encodeURIComponent(spaceId)}/${tab}` : routes.Learn;
 }
 export function learnRouteFromPath(pathname: string): { id: string | null; tab: LearnTab } {
-  const match = pathname.match(/^\/learn\/([^/]+)(?:\/(chat|code))?\/?$/);
+  const match = pathname.match(/^\/learn\/([^/]+)(?:\/(chat|code|solve))?\/?$/);
   if (!match) return { id: null, tab: "chat" };
   let id = match[1];
   try { id = decodeURIComponent(id); } catch { /* keep raw */ }

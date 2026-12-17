@@ -88,15 +88,18 @@ export async function summarizeNotes(text: string) {
 }
 
 export type TutorTurn = { role: "user" | "assistant"; content: string };
-export async function askTutor(payload: { message: string; history: TutorTurn[]; context?: { topic?: string; age?: number; mode?: "learn" | "assistant" | "code" | "challenge" | "check" }; cards?: { term: string; definition: string }[] }) {
+export async function askTutor(payload: { message: string; history: TutorTurn[]; context?: { topic?: string; age?: number; mode?: "learn" | "assistant" | "code" | "challenge" | "check" | "problem" | "checkwork" | "solution" }; cards?: { term: string; definition: string }[] }) {
   if (import.meta.env.DEV && (window as any).__qa) {
     await new Promise((resolve) => setTimeout(resolve, 900));
     if (payload.context?.mode === "challenge") return { answer: JSON.stringify({ title: "Greeting maker", description: "Write a function that greets a person.", requirements: ["Define a function called greet", "It takes a name and returns a string", "greet() with no name returns Hello, friend!", "Log the result with console.log"], starter: "function greet(name) {\n  // your code\n}\n" }) };
     if (payload.context?.mode === "check") { const code = payload.message.split("code:")[1] || ""; const ok = /friend/.test(code); return { answer: JSON.stringify({ results: [{ met: true, note: "Found function greet." }, { met: true, note: "Returns a string." }, { met: ok, note: ok ? "Default handled." : "No default for a missing name yet." }, { met: /console\.log/.test(payload.message), note: "" }], summary: ok ? "Great work!" : "Almost there. Handle the missing name." }) }; }
+    if (payload.context?.mode === "problem") return { answer: JSON.stringify({ title: "Rectangle sides", problem: "A rectangle has a perimeter of 30 cm. Its length is 3 cm more than its width. Find the width and the length.", hint: "Write the perimeter as 2 × (length + width) and replace the length with width + 3." }) };
+    if (payload.context?.mode === "checkwork") { const ok = /6\.?\s*$|width\s*=\s*6|= 6/m.test(payload.message); return { answer: JSON.stringify({ steps: payload.message.split("Student's working:")[1]?.split("\n").filter((l) => /^\d+\./.test(l.trim())).map((l, i) => ({ ok: i !== 2 || ok, note: i !== 2 || ok ? "Good step." : "Check this line again: divide both sides by 4." })) || [], answerCorrect: ok, correctAnswer: "width = 6 cm, length = 9 cm", summary: ok ? "Nice work, every step holds up." : "Close! One step needs fixing.", nextStep: "Try a harder problem." }) }; }
+    if (payload.context?.mode === "solution") return { answer: "1. Let the width be w, so the length is w + 3.\n2. Perimeter: 2(w + w + 3) = 30\n3. Simplify: 4w + 6 = 30\n4. Subtract 6: 4w = 24\n5. Divide by 4: w = 6\n\n**Answer:** width = 6 cm, length = 9 cm." };
     if (payload.context?.mode === "code") return { answer: "**What's working**\n- Clear function name\n\n**Problems**\n- No problems found, nice!\n\n**How to improve**\n- Add a default value for `name`\n\n**Next step**\nTry `greet()` with no argument." };
     return { answer: `Great question! Here's a quick take on **${payload.message.slice(0, 40)}**.\n\n1. Start with the big idea.\n2. Try a small example.\n3. Check yourself with a question.\n\n- Use \`print("hi")\` to test things\n- Keep each step small\n\n\`\`\`python\nfor i in range(3):\n    print(i)\n\`\`\`\n\nWant a practice question next?` };
   }
-  return api<{ answer: string }>("/ai/assistant", { method: "POST", body: JSON.stringify({ message: payload.message, history: payload.history.slice(-8), context: payload.context || {}, cards: payload.cards || [] }) });
+  return api<{ answer: string }>("/ai/assistant", { method: "POST", body: JSON.stringify({ message: payload.message, history: payload.history.slice(-30), context: payload.context || {}, cards: payload.cards || [] }) });
 }
 
 export async function loadAiAdminConfig() {

@@ -262,32 +262,48 @@ export class AiGateway {
       prompt = "Create 5-15 multiple choice questions from this material. Return JSON {\"questions\":[{\"question\":\"...\",\"choices\":[\"...\",\"...\",\"...\",\"...\"],\"answerIndex\":0,\"explanation\":\"...\"}]}. Exactly four choices per question.\n" + text.slice(0, 25000);
     } else {
       jsonMode = false;
-      const wantsCode = body.context && ["code", "challenge", "check"].includes(body.context.mode);
+      const wantsCode = body.context && ["code", "challenge", "check", "problem", "checkwork", "solution"].includes(body.context.mode);
       const latest = String(body.message ?? body.question ?? "").trim().slice(0, wantsCode ? 9000 : body.message !== undefined ? 4000 : 6000);
       if (!latest) throw Object.assign(new Error("Type a question first."), { status: 400 });
-      const history = (Array.isArray(body.history) ? body.history : []).slice(-8)
-        .map(m => ({ role: m?.role === "user" ? "Student" : "Tutor", content: String(m?.content || "").trim().slice(0, 2000) }))
+      const allTurns = (Array.isArray(body.history) ? body.history : []).slice(-40)
+        .map(m => ({ role: m?.role === "user" ? "Student" : "Tutor", content: String(m?.content || "").trim() }))
         .filter(m => m.content);
+      // Keep as much recent conversation as fits (newest first), then a short digest of anything older.
+      let budget = 14000;
+      const recent = [];
+      for (let i = allTurns.length - 1; i >= 0 && recent.length < 30; i--) {
+        const t = { role: allTurns[i].role, content: allTurns[i].content.slice(0, allTurns[i].role === "Tutor" ? 2500 : 1500) };
+        if (budget - t.content.length < 0 && recent.length >= 4) break;
+        budget -= t.content.length; recent.unshift(t);
+      }
+      const older = allTurns.slice(0, allTurns.length - recent.length).filter(m => m.role === "Student").map(m => "- " + m.content.slice(0, 160).replace(/\s+/g, " "));
+      const history = recent;
       const ctx = body.context && typeof body.context === "object" ? body.context : {};
       const topic = String(ctx.topic || "").trim().slice(0, 120);
       const age = Number(ctx.age);
       const hasAge = Number.isInteger(age) && age >= 3 && age <= 120;
       const ageBand = !hasAge ? "" : age <= 7 ? "very simple short words, tiny sentences, playful everyday examples, no jargon" : age <= 11 ? "simple words, short sentences, fun relatable examples (games, school, animals), explain any new term" : age <= 14 ? "clear everyday language, friendly tone, relatable examples, define technical terms briefly" : age <= 17 ? "clear language with some technical terms explained, practical examples" : "standard adult-level language with proper terminology and concise explanations";
-      jsonMode = ["challenge", "check"].includes(ctx.mode);
-      opts = { attempts: 2, timeoutMs: 25000, maxTokens: ctx.mode === "code" ? 1100 : jsonMode ? 900 : 800 };
+      jsonMode = ["challenge", "check", "problem", "checkwork"].includes(ctx.mode);
+      opts = { attempts: 2, timeoutMs: 25000, maxTokens: ctx.mode === "code" ? 1100 : ctx.mode === "checkwork" || ctx.mode === "solution" ? 1400 : jsonMode ? 900 : 1100 };
       const rules = [
         "You are Quizme, a friendly, accurate study tutor.",
+        "This is one ongoing conversation. Read the whole CONVERSATION SO FAR and use it: remember the student's name, goals, earlier answers and mistakes, resolve words like it, that, again and continue from what was said, and never restart, re-introduce yourself or repeat an explanation they already got.",
         "Answer the student's latest message directly. Keep it clear and focused (about 120 words unless they ask for more; shorter is better).",
         "Format with Markdown: short paragraphs, bullet or numbered lists, **bold** for key terms, and fenced code blocks for code.",
         "If you are unsure, say so instead of guessing. Never mention which AI model or company powers you.",
         topic ? "The learning topic is: " + topic + "." : "",
         hasAge ? "IMPORTANT: the learner is " + age + " years old. Write for that age: " + ageBand + ". Match the depth of the content, the difficulty of any task or question, and your tone to a " + age + "-year-old." : "",
+        ctx.mode === "learn" || ctx.mode === "assistant" ? "For maths, science and any problem solving: show the full working, one step per line, say what you did in each step, double-check every calculation, and finish with the final answer on its own line. Write maths in plain text with Unicode symbols (x², √, ×, ÷, ≤, π, fractions like 3/4). Never use LaTeX or dollar signs." : "",
+        ctx.mode === "problem" ? 'Reply with ONLY one JSON object, no Markdown fences: {"title": string, "problem": string (the full problem, self-contained, any subject: maths, physics, chemistry, biology, logic or anything the topic needs; write maths in plain text with Unicode symbols, no LaTeX), "hint": string (one gentle nudge that does not give the answer)}. The problem must match the requested difficulty and the learner age, and must have one clear correct answer.' : "",
+        ctx.mode === "checkwork" ? 'You are marking a student\'s worked solution. Reply with ONLY one JSON object, no Markdown fences: {"steps": [{"ok": boolean, "note": string (one short friendly sentence about that step; if wrong say exactly what is wrong and how to fix it)}], "answerCorrect": boolean, "correctAnswer": string, "summary": string (one or two encouraging sentences), "nextStep": string (what to try or study next)}. Give one entry in "steps" for each numbered line of the student\'s work, in order. Solve the problem yourself first and double-check, then judge each step and the final answer strictly. Accept equivalent forms of the answer. If the student wrote no steps, return an empty steps array and say they should show their working.' : "",
+        ctx.mode === "solution" ? "Write a complete worked solution as numbered steps, one idea per line, explaining why for each step, in plain text maths with Unicode symbols (no LaTeX). Double-check the arithmetic. Finish with **Answer:** and the result. Keep it focused." : "",
         ctx.mode === "learn" ? "Teach step by step and end with one small practice question or next step." : "",
         ctx.mode === "challenge" ? 'Reply with ONLY one JSON object, no Markdown fences, in this shape: {"title": string, "description": string (1-3 short sentences, what to build), "requirements": string[] (3 to 5 short, concrete, testable requirements the student can verify by running the code), "starter": string (a few lines of starter code in the requested language with comments, or "")}.' : "",
         ctx.mode === "check" ? 'You are checking a student\'s solution against each numbered requirement. Judge strictly by reading the code and the output shown (do not assume anything that is not there). Reply with ONLY one JSON object, no Markdown fences: {"results": [{"met": boolean, "note": string (one short friendly sentence: why it is met, or what is missing)} ... one per requirement in the same order], "summary": string (one encouraging sentence)}.' : "",
         ctx.mode === "code" ? "The student is practising coding and wants a code review. Use these Markdown sections: **What's working**, **Problems** (real bugs or errors, with the line or idea), **How to improve** (clarity, style, edge cases), then **Next step** with a hint or a short fixed snippet for the main issue. Do not rewrite the whole program unless asked. If it is correct, say so and suggest one small challenge. Be encouraging and concrete." : ""
       ].filter(Boolean).join(" ");
       prompt = rules + (cards ? "\n\nSTUDY MATERIAL (stay grounded in this when relevant):\n" + cards : "")
+        + (older.length ? "\n\nEARLIER IN THIS CHAT the student asked about:\n" + older.slice(-15).join("\n") : "")
         + (history.length ? "\n\nCONVERSATION SO FAR:\n" + history.map(m => m.role + ": " + m.content).join("\n\n") : "")
         + "\n\nStudent: " + latest + "\n\nTutor:";
     }

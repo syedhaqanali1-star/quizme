@@ -115,7 +115,7 @@ async function handleApi(request, env) {
   const headers = corsHeaders(request, env);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if ((url.pathname === "/health" || url.pathname === "/api/health") && request.method === "GET") {
-    return json({ ok: true, service: "Quizme Cloudflare Worker", aiConfigured: Boolean(env.GEMINI_API_KEY || env.NVIDIA_API_KEY), emailDeliveryConfigured: Boolean(env.RESEND_API_KEY), liveGames: "Durable Object" }, 200, headers);
+    return json({ ok: true, service: "Quizme" }, 200, headers);
   }
   if (url.pathname === "/api/discover" && request.method === "GET") {
     try {
@@ -233,6 +233,10 @@ export class PublishedSets {
       if (!payload.ownerId || !payload.set?.id || !payload.set?.title || !Array.isArray(payload.set.cards)) return json({ error: "Invalid published set." }, 400);
       const existing = await this.state.storage.get("published:" + payload.set.id);
       if (existing && existing.ownerId !== String(payload.ownerId)) return json({ error: "That study set ID is already in use." }, 409);
+      if (!existing) {
+        const mine = [...(await this.state.storage.list({ prefix: "published:", limit: 1000 })).values()].filter((item) => item?.ownerId === String(payload.ownerId)).length;
+        if (mine >= 40) return json({ error: "You have reached the limit of 40 published sets. Unpublish one first." }, 429);
+      }
       await this.state.storage.put("published:" + payload.set.id, { ...payload.set, ownerId: String(payload.ownerId) });
       return json({ published: true });
     }
@@ -1390,6 +1394,15 @@ export class LiveRoom {
 
   async onMessage(ws, raw) {
     const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+    // Abuse limits: size cap (hosting sends the question list, so it may be larger) and a per-connection message rate.
+    if (text.length > 400000) { this.send(ws, "error", { message: "That message was too large." }); return; }
+    const meta = this.clients.get(ws);
+    if (meta) {
+      const now = Date.now();
+      if (!meta.rateAt || now - meta.rateAt > 1000) { meta.rateAt = now; meta.rateCount = 0; }
+      if (++meta.rateCount > 40) { if (meta.rateCount === 41) this.send(ws, "error", { message: "Slow down a little." }); return; }
+      if (text.length > 6000 && !text.includes('"type":"host"')) return;
+    }
     let message;
     try { message = JSON.parse(text); } catch { return this.send(ws, "error", { message: "Invalid game message." }); }
     if (!message || typeof message.type !== "string") return;
@@ -1406,9 +1419,12 @@ export class LiveRoom {
       if (gameMode !== 'last-standing' && questionDurationSeconds < 10) return this.send(ws, "error", { message: "Question time must be at least 10 seconds." });
       const duration = Number(message.durationMinutes || 15);
       if (gameMode === 'gold-quest' && (!Number.isFinite(duration) || duration < 1 || duration > 180)) return this.send(ws, "error", { message: "Game duration must be between 1 and 180 minutes." });
+      if (this.rooms.size >= 400) return this.send(ws, "error", { message: "Quizme is very busy right now. Please try again in a few minutes." });
+      client.hosted = (client.hosted || 0) + 1;
+      if (client.hosted > 3) return this.send(ws, "error", { message: "Too many games from one connection. Reload the page to host again." });
       let pin;
       do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (this.rooms.has(pin));
-      let questionInput = message.questions;
+      let questionInput = message.questions.slice(0, 200);
       const questions = questionInput.map((question, index) => ({
         id: index,
         prompt: String(question.prompt || "").slice(0, 500),
@@ -1431,8 +1447,16 @@ export class LiveRoom {
 
     if (message.type === "join") {
       const room = this.getRoom(message.pin);
-      if (!room) return this.send(ws, "error", { message: "That game code is invalid or has expired." });
+      if (!room) {
+        client.badJoins = (client.badJoins || 0) + 1;
+        this.send(ws, "error", { message: "That game code is invalid or has expired." });
+        if (client.badJoins >= 8) { try { ws.close(1008, "Too many attempts"); } catch {} }
+        return;
+      }
       const existingPlayer = message.playerId ? room.players.get(String(message.playerId)) : null;
+      const joinSecret = String(message.secret || "").slice(0, 80);
+      // Player ids are visible to everyone in the room, so taking over a seat needs the private secret that only that player's browser holds.
+      if (existingPlayer && existingPlayer.secret && existingPlayer.secret !== joinSecret) return this.send(ws, "error", { message: "That player is already in this game." });
       if (!["lobby", "playing", "paused"].includes(room.status) || ((room.gameMode === "among-us" || room.gameMode === "last-standing") && room.status !== "lobby" && !existingPlayer)) return this.send(ws, "error", { message: "This game is no longer accepting players." });
       if (existingPlayer && room.status !== "lobby") {
         existingPlayer.connected = true; existingPlayer.ws = ws;
@@ -1449,7 +1473,7 @@ export class LiveRoom {
       if (nickname.length < 2) return this.send(ws, "error", { message: "Your name must be at least 2 characters." });
       const requestedPlayerId = String(message.playerId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
       const id = requestedPlayerId || crypto.randomUUID();
-      room.players.set(id, { id, nickname, photoURL, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null, answers: [], teamId: null, amongAnswered: null, alive: true });
+      room.players.set(id, { id, secret: joinSecret.length >= 16 ? joinSecret : "", nickname, photoURL, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null, answers: [], teamId: null, amongAnswered: null, alive: true });
       if (room.gameMode === "race") this.assignRaceTeam(room, room.players.get(id), room.status === "playing");
       client.role = "player"; client.room = room.pin; client.playerId = id;
       this.send(ws, "joined", { pin: room.pin, playerId: id });

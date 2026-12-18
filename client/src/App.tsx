@@ -221,6 +221,26 @@ async function handleEmailSignUp(email:string,password:string,verificationToken:
   finally{setAuthBusy(false)}
 }
 
+const signOutRef = useRef<() => void>(() => {});
+  signOutRef.current = () => { void signOut(); };
+  // Shared school computers: sign out after 2 hours without any activity (never in the middle of a live game).
+  useEffect(() => {
+    if (!user || (window as any).__qa) return;
+    const KEY = "quizme_last_active", LIMIT = 2 * 60 * 60 * 1000;
+    const touch = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch { /* ignore */ } };
+    let last = 0; try { last = Number(localStorage.getItem(KEY) || 0); } catch { /* ignore */ }
+    if (last && Date.now() - last > LIMIT) { signOutRef.current(); return; }
+    touch();
+    let throttle = 0;
+    const onActivity = () => { const now = Date.now(); if (now - throttle > 30000) { throttle = now; touch(); } };
+    const events = ["pointerdown", "keydown", "touchstart", "visibilitychange"];
+    events.forEach((name) => window.addEventListener(name, onActivity, { passive: true }));
+    const timer = window.setInterval(() => {
+      let seen = Date.now(); try { seen = Number(localStorage.getItem(KEY) || Date.now()); } catch { /* ignore */ }
+      if (Date.now() - seen > LIMIT && !["lobby", "playing", "connecting"].includes(gameStatusRef.current || "")) signOutRef.current();
+    }, 60000);
+    return () => { events.forEach((name) => window.removeEventListener(name, onActivity)); window.clearInterval(timer); };
+  }, [user]);
 async function signOut() {
   try {
     await logoutGoogle();
@@ -317,7 +337,7 @@ function connectGame(role: 'host' | 'player' = gameRole || 'player') {
         return {prompt:`What does “${c.term}” mean?`,choices:shuffled.map(x=>x.text),correctIndex:Math.max(0,shuffled.findIndex(x=>x.correct))};
       });
       socket.send(JSON.stringify({type:'host',setTitle:studySet.title,questions,gameMode:selectedGameMode,teamSize:selectedGameMode==='race'?raceTeamSize:1,questionDurationSeconds:selectedGameMode==='last-standing'?losSeconds:questionDurationSeconds,...(selectedGameMode==='last-standing'?{lives:losLives,totalQuestions:losQuestions,maxPlayers:losMaxPlayers}:{}),durationMinutes:Number(customDuration || gameDuration)}));
-    } else socket.send(JSON.stringify({type:'join',pin:gamePin,nickname,photoURL:user?.photoURL||firebaseUser?.photoURL||null,playerId:new URLSearchParams(location.search).get('player')||null}));
+    } else socket.send(JSON.stringify({type:'join',pin:gamePin,nickname,photoURL:user?.photoURL||firebaseUser?.photoURL||null,playerId:new URLSearchParams(location.search).get('player')||null,secret:(()=>{try{const id=new URLSearchParams(location.search).get('player')||'';const k=`quizme:secret:${gamePin}:${id}`;let v=sessionStorage.getItem(k);if(!v){v=crypto.randomUUID().replace(/-/g,'')+crypto.randomUUID().replace(/-/g,'');sessionStorage.setItem(k,v)}return v}catch{return ''}})()}));
   };
   socket.onmessage=e=>{
     let m:any; try { m=JSON.parse(e.data); } catch { return; }

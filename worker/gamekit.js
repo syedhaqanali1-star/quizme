@@ -16,7 +16,7 @@ export const kitMethods = {
     const pin = room.pin, id = player.id;
     setTimeout(() => {
       const active = this.rooms.get(pin), current = active?.players.get(id);
-      if (active?.status === "playing" && current?.connected && !current.gkLocked) this.sendQuestion(active, current);
+      if (active?.status === "playing" && current?.connected && !current.gkLocked && !(current.activeQuestion && current.answer === null)) this.sendQuestion(active, current);
     }, delay);
   },
 

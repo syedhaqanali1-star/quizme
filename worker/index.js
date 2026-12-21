@@ -6,10 +6,12 @@ import { bossMethods } from "./boss.js";
 import { tugMethods } from "./tug.js";
 import { escapeMethods } from "./escape.js";
 import { memoryMethods } from "./memory.js";
+import { potatoMethods } from "./potato.js";
+import { landMethods } from "./land.js";
 
 // Newer game modes live in their own files. Each one adds methods named <prefix>Start,
 // <prefix>Decorate, <prefix>Message, <prefix>Host, <prefix>Resume and <prefix>Cleanup.
-const GAME_PREFIX = { "tower-defense": "td", "boss-battle": "bb", "tug-of-war": "tw", "escape-room": "er", "memory-rush": "mr" };
+const GAME_PREFIX = { "tower-defense": "td", "boss-battle": "bb", "tug-of-war": "tw", "escape-room": "er", "memory-rush": "mr", "hot-potato": "hp", "land-grab": "lg" };
 
 const DEFAULT_ORIGINS = [
   "https://quizme.syedhaqanali.workers.dev",
@@ -1799,4 +1801,4 @@ export class EmailOtpState {
   }
 }
 
-Object.assign(LiveRoom.prototype, towerMethods, kitMethods, bossMethods, tugMethods, escapeMethods, memoryMethods);
+Object.assign(LiveRoom.prototype, towerMethods, kitMethods, bossMethods, tugMethods, escapeMethods, memoryMethods, potatoMethods, landMethods);

@@ -2,6 +2,8 @@ import { BossHost, BossPlayer } from "./Boss";
 import { TugHost, TugPlayer } from "./Tug";
 import { EscapeHost, EscapePlayer } from "./Escape";
 import { MemoryHost, MemoryPlayer } from "./Memory";
+import { PotatoHost, PotatoPlayer } from "./Potato";
+import { LandHost, LandPlayer } from "./Land";
 
 /** Newer game modes. App.tsx reads this to build the mode list, the host setup notes and the live screens. */
 export const NEW_GAMES: Record<string, { label: string; note: string; subtitle: string; Host: any; Player: any }> = {
@@ -28,5 +30,17 @@ export const NEW_GAMES: Record<string, { label: string; note: string; subtitle: 
     note: "Everyone plays on one shared board of face-down cards. Flip a term, then flip its meaning to claim the pair. Match streaks score more. Clear 3 boards in 5 minutes. Works with any number of players.",
     subtitle: "Flip cards, match terms with meanings, clear the board.",
     Host: MemoryHost, Player: MemoryPlayer,
+  },
+  "hot-potato": {
+    label: "Hot Potato",
+    note: "Someone is holding a bomb with a hidden fuse. Answer correctly to throw it to another player. A wrong answer burns the fuse faster. Whoever holds it when it blows is out. Last player standing wins. Needs at least 3 players.",
+    subtitle: "Pass the bomb before it blows. Last one standing wins.",
+    Host: PotatoHost, Player: PotatoPlayer,
+  },
+  "land-grab": {
+    label: "Land Grab",
+    note: "Everyone plays on one shared map. Answer correctly, then tap a tile to claim it, or steal one from another player. Every 4th correct answer in a row gives you a shielded tile. Most tiles after 5 minutes wins. Works with any number of players.",
+    subtitle: "Answer to claim tiles. Hold the most land to win.",
+    Host: LandHost, Player: LandPlayer,
   },
 };

@@ -804,7 +804,7 @@ html[data-theme="light"] {
   --surface-elevated: #F8FBFF;
   --text: #172B4D;
   --body-text: #64748B;
-  --muted: #94A3B8;
+  --muted: #5B6B82;
   --line: #DCE7F5;
   --brand: #2563EB;
   --brand-dark: #1D4ED8;
@@ -1274,3 +1274,5 @@ html[data-theme="light"] .suggestion-list button{color:#172B4D!important}
 .settings-danger-row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 html[data-theme="dark"] .settings-danger{background:#3a1a20;border-color:#6b2a33}
 html[data-theme="dark"] .settings-delete{color:#ff9aa5}
+.section-index{color:#1d4ed8}html[data-theme="dark"] .section-index{color:inherit}
+.optional{color:#6b7f78}

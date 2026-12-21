@@ -6,6 +6,7 @@ import { bossMethods } from "./boss.js";
 import { tugMethods } from "./tug.js";
 import { escapeMethods } from "./escape.js";
 import { memoryMethods } from "./memory.js";
+import { isBadText, maskBadText } from "./filter.js";
 import { potatoMethods } from "./potato.js";
 import { landMethods } from "./land.js";
 
@@ -1117,7 +1118,7 @@ export class LiveRoom {
 
   recordAmongChat(room, player, text, ws) {
     if (room.amongPhase !== "talk" || !player || player.alive === false) return;
-    const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 240);
+    const clean = maskBadText(String(text || "").replace(/\s+/g, " ").trim().slice(0, 240));
     if (!clean) return;
     room.meetingMessages = [...(room.meetingMessages || []), { id: crypto.randomUUID(), nickname: player.nickname, text: clean }].slice(-40);
     this.broadcast(room, "amongProgress");
@@ -1473,6 +1474,7 @@ export class LiveRoom {
       let photoURL = null;
       try { const candidate = new URL(String(message.photoURL || "")); if (candidate.protocol === "https:" && candidate.href.length <= 2048) photoURL = candidate.href; } catch {}
       if (nickname.length < 2) return this.send(ws, "error", { message: "Your name must be at least 2 characters." });
+      if (isBadText(nickname)) return this.send(ws, "error", { message: "Please pick a friendlier name." });
       const requestedPlayerId = String(message.playerId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
       const id = requestedPlayerId || crypto.randomUUID();
       room.players.set(id, { id, secret: joinSecret.length >= 16 ? joinSecret : "", nickname, photoURL, score: 0, connected: true, ws, answer: null, correct: 0, incorrect: 0, totalTime: 0, questionCount: 0, activeQuestion: null, answers: [], teamId: null, amongAnswered: null, alive: true });

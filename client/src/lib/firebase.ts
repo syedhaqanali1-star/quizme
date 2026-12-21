@@ -256,3 +256,16 @@ export async function deleteLearningSpace(uid: string, spaceId: string): Promise
   }
   await deleteDoc(doc(db, "users", uid, "learningSpaces", spaceId));
 }
+
+/** Deletes everything stored for this user in Firestore, then the sign-in account itself. */
+export async function deleteMyAccount(uid: string): Promise<void> {
+  const current = auth.currentUser;
+  if (!current || current.uid !== uid) throw new Error("Please sign in again first.");
+  const wipe = async (ref: any) => { const snap = await getDocs(ref); for (const item of snap.docs) await deleteDoc(item.ref); };
+  const spaces = await getDocs(collection(db, "users", uid, "learningSpaces"));
+  for (const space of spaces.docs) await wipe(collection(db, "users", uid, "learningSpaces", space.id, "messages"));
+  await wipe(collection(db, "users", uid, "learningSpaces"));
+  await wipe(collection(db, "users", uid, "studySets"));
+  await wipe(collection(db, "users", uid, "progress"));
+  await deleteUser(current);
+}

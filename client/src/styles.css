@@ -1268,3 +1268,9 @@ html[data-theme="light"] .suggestion-list button{color:#172B4D!important}
 .signin-page:not(.is-dark) .signin-email-submit{background:var(--brand);color:#fff;border-color:var(--brand)}
 @media(max-width:600px){.signin-orb{right:auto;left:14%;top:50px}}
 .signin-page:not(.is-dark) .signin-signup-note{color:var(--body-text)!important}
+
+.settings-delete{margin-top:8px;color:#b42318}
+.settings-danger{margin-top:12px;padding:14px;border-radius:14px;border:1px solid #f1b4ba;background:#fff1f2;display:grid;gap:10px}
+.settings-danger-row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+html[data-theme="dark"] .settings-danger{background:#3a1a20;border-color:#6b2a33}
+html[data-theme="dark"] .settings-delete{color:#ff9aa5}

@@ -1276,3 +1276,12 @@ html[data-theme="dark"] .settings-danger{background:#3a1a20;border-color:#6b2a33
 html[data-theme="dark"] .settings-delete{color:#ff9aa5}
 .section-index{color:#1d4ed8}html[data-theme="dark"] .section-index{color:inherit}
 .optional{color:#6b7f78}
+.game-history-side{display:grid;gap:8px;justify-items:end}.history-csv{padding:7px 11px;font-size:11px}
+.sr-stats{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:8px}
+.sr-stats span{display:inline-flex;gap:5px;align-items:center}
+.sr-controls{justify-content:center;gap:12px}
+.sr-controls .btn{min-width:140px}
+.sr-miss{color:#b42318}
+.sr-tip{text-align:center;margin-top:14px;font-size:12px}
+.sr-done{margin:20px auto}
+html[data-theme="dark"] .sr-miss{color:#ff9aa5}

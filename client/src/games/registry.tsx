@@ -4,6 +4,8 @@ import { EscapeHost, EscapePlayer } from "./Escape";
 import { MemoryHost, MemoryPlayer } from "./Memory";
 import { PotatoHost, PotatoPlayer } from "./Potato";
 import { LandHost, LandPlayer } from "./Land";
+import { TypeHost, TypePlayer } from "./TypeRush";
+import { FactoryHost, FactoryPlayer } from "./Factory";
 
 /** Newer game modes. App.tsx reads this to build the mode list, the host setup notes and the live screens. */
 export const NEW_GAMES: Record<string, { label: string; note: string; subtitle: string; Host: any; Player: any }> = {
@@ -42,5 +44,17 @@ export const NEW_GAMES: Record<string, { label: string; note: string; subtitle: 
     note: "Everyone plays on one shared map. Answer correctly, then tap a tile to claim it, or steal one from another player. Every 4th correct answer in a row gives you a shielded tile. Most tiles after 5 minutes wins. Works with any number of players.",
     subtitle: "Answer to claim tiles. Hold the most land to win.",
     Host: LandHost, Player: LandPlayer,
+  },
+  "type-rush": {
+    label: "Type Rush",
+    note: "No choices. A question appears and you type the answer. Small typos are forgiven, you get three tries, and hints cost points. Fast answers and streaks score more. Most points after 4 minutes wins. Works with any number of players.",
+    subtitle: "Type the answer fast. Most points wins.",
+    Host: TypeHost, Player: TypePlayer,
+  },
+  "study-factory": {
+    label: "Study Factory",
+    note: "Answer questions to earn coins, then buy machines that earn coins every second. Save up for bigger machines to grow your factory. Most coins earned after 6 minutes wins. Works with any number of players.",
+    subtitle: "Build a coin factory with your answers.",
+    Host: FactoryHost, Player: FactoryPlayer,
   },
 };

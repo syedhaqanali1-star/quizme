@@ -636,3 +636,25 @@ html[data-theme="dark"] .hp-note.is-hot{color:#ffb4bd}
 .lg-low{color:#ff6a7d}
 html[data-theme="dark"] .lg-wait{background:#1d2b4d}
 .hp-ring.is-boom .hp-core{display:none}
+
+/* ---------- Type Rush + Study Factory ---------- */
+.tr-form{display:grid;gap:10px;margin-top:10px}
+.tr-input{font-size:18px;padding:14px 16px;text-align:center}
+.tr-input.is-wrong{border-color:#ef4444;animation:tr-shake .35s}
+@keyframes tr-shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.tr-pattern{text-align:center;font-family:Manrope,monospace;font-size:22px;font-weight:800;letter-spacing:.2em;color:var(--brand)}
+.tr-retry{margin:0;text-align:center;color:#b42318;font-weight:700;font-size:13px}
+.tr-actions{display:flex;gap:10px;justify-content:center}
+.tr-result{text-align:center;display:grid;gap:6px;padding:14px 0}
+html[data-theme="dark"] .tr-retry{color:#ff9aa5}
+.fa-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:12px;background:var(--surface-2);margin:8px 0 10px}
+.fa-tabs button{border:0;background:transparent;border-radius:8px;padding:10px;font-weight:800;color:var(--muted);position:relative}
+.fa-tabs button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 4px #0002}
+.fa-dot{position:absolute;top:8px;right:14px;width:8px;height:8px;border-radius:50%;background:#16a34a}
+.fa-shop{display:grid;gap:8px}
+.fa-item{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.fa-item span{display:grid;gap:3px}.fa-item small{color:var(--muted);font-size:11px}
+.fa-item strong{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+.fa-item.can{border-color:#16a34a;background:color-mix(in srgb,#16a34a 8%,var(--surface))}
+.fa-item:disabled{opacity:.6}
+.fa-rate{font-style:normal;font-size:11px;color:var(--muted);margin-left:6px}
